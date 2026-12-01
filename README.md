@@ -5,6 +5,7 @@ No codes, no links, no accounts: open the site, then upload or download.
 
 - Text sharing: Save, Copy, Clear, with live updates on every device
 - Files: up to **50 MB each**, **200 MB per network**, any number of files, with drag-and-drop, paste and progress bars
+- **Download all** button: every shared file in one ZIP
 - Live "devices online" count (Server-Sent Events)
 - Everything auto-deletes after 1 hour
 - No dependencies: only Node.js 18+

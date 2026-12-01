@@ -5,6 +5,8 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
+const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
 
 // ---------- Config (override with environment variables) ----------
@@ -163,13 +165,14 @@ async function handleUpload(req, res, room) {
     if (!ok) { room.bytes -= len; totalBytes -= len; }
   };
 
-  let received = 0;
+  let received = 0, crc = 0; // crc = checksum the ZIP download needs
   try { await fsp.mkdir(dir, { recursive: true }); }
   catch { release(false); return refuse(req, res, 500, 'Storage error'); }
   const out = fs.createWriteStream(filePath);
   req.on('data', c => {
     received += c.length;
-    if (received > len) req.destroy(new Error('Body larger than declared'));
+    if (received > len) return req.destroy(new Error('Body larger than declared'));
+    crc = crc32(c, crc);
   });
 
   try {
@@ -182,7 +185,7 @@ async function handleUpload(req, res, room) {
   }
 
   release(true);
-  room.files.set(id, { id, name, size: received, uploaded: Date.now(), path: filePath });
+  room.files.set(id, { id, name, size: received, crc, uploaded: Date.now(), path: filePath });
   broadcast(room);
   send(res, 200, { ok: true, id });
 }
@@ -198,6 +201,96 @@ function handleDownload(req, res, room, id) {
     'Cache-Control': 'no-store',
   });
   fs.createReadStream(f.path).on('error', () => res.destroy()).pipe(res);
+}
+
+// ---------- Download all (ZIP) ----------
+// The ZIP is built while it is being sent: no temp file, and only small pieces in memory.
+// Files are stored uncompressed (most shared files are already compressed), which keeps CPU use
+// low and lets us tell the browser the exact size up front.
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  for (let k = 0; k < 8; k++) n = n & 1 ? (n >>> 1) ^ 0xedb88320 : n >>> 1;
+  return n >>> 0;
+});
+const crc32 = zlib.crc32 || ((buf, crc) => { // zlib.crc32 is missing in older Node versions
+  crc = ~crc;
+  for (let i = 0; i < buf.length; i++) crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ buf[i]) & 255];
+  return ~crc >>> 0;
+});
+
+// File names that are safe to extract on any system, with repeats numbered: "a.txt", "a (1).txt".
+function zipNames(files) {
+  const used = new Set();
+  const next = new Map(); // name -> next number to try
+  return files.map(f => {
+    let name = f.name.replace(/[<>:"/\\|?*]/g, '_').replace(/[. ]+$/, '') || 'file';
+    if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)) name = '_' + name; // reserved on Windows
+    const { name: base, ext } = path.parse(name);
+    const key = name.toLowerCase();
+    let unique = name, n = next.get(key) || 1;
+    while (used.has(unique.toLowerCase())) unique = `${base} (${n++})${ext}`;
+    next.set(key, n);
+    used.add(unique.toLowerCase());
+    return unique;
+  });
+}
+
+// One file's ZIP header. central = its entry in the list at the end of the ZIP (needs its offset).
+function zipHeader(e, central, offset) {
+  const d = new Date(e.uploaded);
+  const h = Buffer.alloc(central ? 46 : 30);
+  let o = h.writeUInt32LE(central ? 0x02014b50 : 0x04034b50, 0);
+  if (central) o = h.writeUInt16LE(20, o);  // made by: ZIP 2.0
+  o = h.writeUInt16LE(20, o);               // needs: ZIP 2.0
+  o = h.writeUInt16LE(0x0800, o);           // names are UTF-8
+  o = h.writeUInt16LE(0, o);                // stored, not compressed
+  o = h.writeUInt16LE(d.getUTCHours() << 11 | d.getUTCMinutes() << 5 | d.getUTCSeconds() >> 1, o);
+  o = h.writeUInt16LE(d.getUTCFullYear() - 1980 << 9 | d.getUTCMonth() + 1 << 5 | d.getUTCDate(), o);
+  o = h.writeUInt32LE(e.crc, o);
+  o = h.writeUInt32LE(e.size, o);           // stored size
+  o = h.writeUInt32LE(e.size, o);           // original size
+  h.writeUInt16LE(e.zipName.length, o);     // the remaining fields stay 0
+  if (central) h.writeUInt32LE(offset, 42);
+  return Buffer.concat([h, e.zipName]);
+}
+
+async function* zipChunks(entries) {
+  const list = [];
+  let offset = 0;
+  for (const e of entries) {
+    const head = zipHeader(e, false);
+    list.push(zipHeader(e, true, offset));
+    yield head;
+    if (e.size) yield* fs.createReadStream(e.path);
+    offset += head.length + e.size;
+  }
+  const central = Buffer.concat(list);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(central.length, 12);
+  end.writeUInt32LE(offset, 16);
+  yield Buffer.concat([central, end]);
+}
+
+async function handleDownloadAll(res, room) {
+  const files = [...room.files.values()];
+  if (!files.length) return send(res, 404, { error: 'No files to download' });
+  const names = zipNames(files);
+  const entries = files.map((f, i) => ({ ...f, zipName: Buffer.from(names[i]) }));
+  const size = entries.reduce((sum, e) => sum + 30 + 46 + 2 * e.zipName.length + e.size, 22);
+  // Limits of the basic ZIP format; only reachable if the storage limit is raised a lot.
+  if (entries.length > 65535 || size > 0xffffffff) return send(res, 413, { error: 'Too many files for one ZIP' });
+  res.writeHead(200, {
+    'Content-Type': 'application/zip',
+    'Content-Length': size,
+    'Content-Disposition': contentDisposition('ShareOnAir-files.zip'),
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'no-store',
+  });
+  // If the download is cancelled, or a file is deleted part-way, the connection closes and
+  // the browser reports a failed download instead of saving a broken ZIP.
+  await pipeline(Readable.from(zipChunks(entries), { objectMode: false }), res).catch(() => {});
 }
 
 async function deleteFile(room, id) {
@@ -260,6 +353,8 @@ const server = http.createServer(async (req, res) => {
       return problem ? send(res, problem[0], { error: problem[1] }) : send(res, 200, { ok: true });
     }
     if (req.method === 'POST' && p === '/api/upload') return handleUpload(req, res, room);
+
+    if (req.method === 'GET' && p === '/api/download-all') return handleDownloadAll(res, room);
 
     const m = p.match(/^\/api\/files\/([\w-]+)$/);
     if (m && req.method === 'GET') return handleDownload(req, res, room, m[1]);
