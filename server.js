@@ -10,7 +10,6 @@ const { pipeline } = require('stream/promises');
 // ---------- Config (override with environment variables) ----------
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_FILE_MB = Number(process.env.MAX_FILE_MB) || 50;          // per file
-const MAX_FILES_AT_ONCE = Number(process.env.MAX_FILES_AT_ONCE) || 5; // simultaneous uploads per device
 const MAX_ROOM_MB = Number(process.env.MAX_ROOM_MB) || 200;         // total storage per network
 const MAX_TOTAL_MB = Number(process.env.MAX_TOTAL_MB) || 2048;      // total storage for the whole server (all networks)
 const MAX_UPLOADS_TOTAL = Number(process.env.MAX_UPLOADS_TOTAL) || 20; // simultaneous uploads for the whole server
@@ -62,7 +61,6 @@ function networkKey(ip) {
 
 // ---------- Rooms (one per network) ----------
 const rooms = new Map();
-const uploadsInProgress = new Map(); // ip -> count
 let totalBytes = 0;    // bytes stored + reserved by in-progress uploads, across all networks
 let totalUploads = 0;  // uploads in progress, across all networks
 
@@ -85,7 +83,7 @@ function stateOf(room) {
       .map(({ id, name, size, uploaded }) => ({ id, name, size, uploaded })),
     used: room.bytes,
     devices: room.clients.size,
-    limits: { maxFile: MAX_FILE, maxFiles: MAX_FILES_AT_ONCE, maxRoom: MAX_ROOM_BYTES, maxText: MAX_TEXT, ttlHours: TTL_HOURS },
+    limits: { maxFile: MAX_FILE, maxRoom: MAX_ROOM_BYTES, maxText: MAX_TEXT, ttlHours: TTL_HOURS },
   };
 }
 
@@ -102,11 +100,13 @@ function send(res, code, obj, headers = {}) {
   res.end(body);
 }
 
-// Reply to an upload we refuse without reading the whole body.
+// Reply to an upload we refuse. Browsers only see the reason if the connection stays open until
+// they finish sending, so read and discard the body. Only cut off bodies that are too big or have no size.
 function refuse(req, res, code, error) {
-  send(res, code, { error }, { Connection: 'close' });
+  const drain = Number(req.headers['content-length']) <= MAX_FILE;
+  send(res, code, { error }, drain ? {} : { Connection: 'close' });
   req.resume();
-  setTimeout(() => req.destroy(), 5000).unref();
+  if (!drain) setTimeout(() => req.destroy(), 5000).unref();
 }
 
 function readJson(req, limit) {
@@ -129,15 +129,20 @@ function contentDisposition(name) {
 }
 
 // ---------- Handlers ----------
-async function handleUpload(req, res, room, ip) {
+// Why a file of this size can't be uploaded right now: [status, message], or null if it can.
+function uploadProblem(room, len) {
+  if (!Number.isFinite(len) || len < 0) return [411, 'Missing file size'];
+  if (len > MAX_FILE) return [413, `File is larger than ${MAX_FILE_MB} MB`];
+  if (room.bytes + len > MAX_ROOM_BYTES) return [507, `Network storage is full (${MAX_ROOM_MB} MB). Delete some files first.`];
+  if (totalBytes + len > MAX_TOTAL_BYTES) return [507, 'The server is full right now. Please try again in a little while.'];
+  if (totalUploads >= MAX_UPLOADS_TOTAL) return [503, 'The server is busy. Please try again in a moment.'];
+  return null;
+}
+
+async function handleUpload(req, res, room) {
   const len = Number(req.headers['content-length']);
-  if (!Number.isFinite(len) || len < 0) return refuse(req, res, 411, 'Missing file size');
-  if (len > MAX_FILE) return refuse(req, res, 413, `File is larger than ${MAX_FILE_MB} MB`);
-  if (room.bytes + len > MAX_ROOM_BYTES) return refuse(req, res, 507, `Network storage is full (${MAX_ROOM_MB} MB). Delete some files first.`);
-  if (totalBytes + len > MAX_TOTAL_BYTES) return refuse(req, res, 507, 'The server is full right now. Please try again in a little while.');
-  const active = uploadsInProgress.get(ip) || 0;
-  if (active >= MAX_FILES_AT_ONCE) return refuse(req, res, 429, `Only ${MAX_FILES_AT_ONCE} uploads at a time`);
-  if (totalUploads >= MAX_UPLOADS_TOTAL) return refuse(req, res, 503, 'The server is busy. Please try again in a moment.');
+  const problem = uploadProblem(room, len);
+  if (problem) return refuse(req, res, ...problem);
 
   let name = 'file';
   try { name = decodeURIComponent(req.headers['x-file-name'] || 'file'); } catch {}
@@ -147,7 +152,6 @@ async function handleUpload(req, res, room, ip) {
   room.bytes += len;
   totalBytes += len;
   totalUploads++;
-  uploadsInProgress.set(ip, active + 1);
 
   const id = crypto.randomBytes(9).toString('base64url');
   const dir = path.join(DATA_DIR, room.id);
@@ -155,8 +159,6 @@ async function handleUpload(req, res, room, ip) {
   let released = false;
   const release = ok => {
     if (released) return; released = true;
-    const n = (uploadsInProgress.get(ip) || 1) - 1;
-    n ? uploadsInProgress.set(ip, n) : uploadsInProgress.delete(ip);
     totalUploads--;
     if (!ok) { room.bytes -= len; totalBytes -= len; }
   };
@@ -213,7 +215,6 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
-    const ip = clientIp(req);
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
 
@@ -253,7 +254,12 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true });
     }
 
-    if (req.method === 'POST' && p === '/api/upload') return handleUpload(req, res, room, ip);
+    // The page asks this before sending a file, so refused files aren't uploaded for nothing.
+    if (req.method === 'GET' && p === '/api/upload-check') {
+      const problem = uploadProblem(room, Number(url.searchParams.get('size') ?? NaN));
+      return problem ? send(res, problem[0], { error: problem[1] }) : send(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && p === '/api/upload') return handleUpload(req, res, room);
 
     const m = p.match(/^\/api\/files\/([\w-]+)$/);
     if (m && req.method === 'GET') return handleDownload(req, res, room, m[1]);

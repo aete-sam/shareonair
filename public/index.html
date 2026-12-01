@@ -259,7 +259,7 @@
       <input type="file" id="picker" multiple hidden>
       <span class="bubble"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.5A3.75 3.75 0 0 1 17.5 18"/><path d="M12 12v8M9 15l3-3 3 3"/></svg></span>
       <strong>Drop files here or tap to choose</strong>
-      <span class="muted" id="limitsInfo">Up to 5 files at a time · 50 MB each</span>
+      <span class="muted" id="limitsInfo">Up to 50 MB per file · 200 MB total</span>
     </label>
     <div class="list-head">
       <h2>Shared Files</h2>
@@ -282,13 +282,17 @@
 
 <script>
 const $ = s => document.querySelector(s);
+const PARALLEL = 3;       // files uploaded at once from this device; the rest wait in line
+const queue = [];         // start functions of files waiting to upload
+let active = 0;           // uploads running now
+let batch = { ok: [], failed: [] }; // results since the queue was last empty
 const ta = $('#text');
-let state = { text: '', files: [], used: 0, limits: { maxFile: 50 * 1048576, maxFiles: 5, maxRoom: 500 * 1048576, ttlHours: 1 } };
-let dirty = false, active = 0, savedText = '';
+let state = { text: '', files: [], used: 0, limits: { maxFile: 50 * 1048576, maxRoom: 200 * 1048576, ttlHours: 1 } };
+let dirty = false, savedText = '';
 
 const fmt = n => { const u = ['B','KB','MB','GB']; let i = 0; while (n >= 1024 && i < 3) { n /= 1024; i++; } return (i ? n.toFixed(1) : n) + ' ' + u[i]; };
 const ago = t => { const s = (Date.now() - t) / 1000; if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + ' min ago'; return Math.floor(s / 3600) + ' h ago'; };
-const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600); };
+const toast = (m, ms = 2600) => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); };
 
 const ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>';
 const ICON_DEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
@@ -336,12 +340,12 @@ function render() {
   const h = L.ttlHours;
   $('#ttl').textContent = h + (h === 1 ? ' hour' : ' hours');
   $('#ttlPill').textContent = h + 'h auto-delete';
-  $('#limitsInfo').textContent = `Up to ${L.maxFiles} files at a time · ${fmt(L.maxFile)} each`;
+  $('#limitsInfo').textContent = `Up to ${fmt(L.maxFile)} per file · ${fmt(L.maxRoom)} total`;
 
   const n = state.files.length;
   $('#fileCount').textContent = n || '';
   $('#readyCount').textContent = n ? `${n} item${n === 1 ? '' : 's'} ready` : '';
-  $('#empty').style.display = n || active ? 'none' : '';
+  $('#empty').style.display = n || active || queue.length ? 'none' : '';
   const used = state.used || 0, pct = L.maxRoom ? used / L.maxRoom * 100 : 0;
   $('#usage').textContent = `${fmt(used)} of ${fmt(L.maxRoom)} used on this network`;
   $('#usagePct').textContent = (pct < 10 ? pct.toFixed(1) : Math.round(pct)) + '%';
@@ -399,47 +403,92 @@ document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.ke
 
 // ---------- Files ----------
 function handle(list) {
-  let files = [...list];
   const L = state.limits;
-  if (!files.length) return;
-  const slots = L.maxFiles - active;
-  if (slots <= 0) return toast('Please wait for the current uploads to finish');
-  if (files.length > slots) { toast(`Only ${L.maxFiles} files at a time — uploading the first ${slots}`); files = files.slice(0, slots); }
-  for (const f of files) {
-    if (f.size > L.maxFile) { toast(`"${f.name}" is over ${fmt(L.maxFile)}`); continue; }
-    upload(f);
+  for (const f of [...list]) {
+    if (f.size > L.maxFile) batch.failed.push({ name: f.name, why: `over ${fmt(L.maxFile)}` });
+    else upload(f);
   }
+  pump();
+}
+
+// Start waiting files until PARALLEL are running; show one summary once everything is done.
+function pump() {
+  while (active < PARALLEL && queue.length) { active++; queue.shift()(); }
+  if (active || queue.length) return;
+  const { ok, failed } = batch;
+  batch = { ok: [], failed: [] };
+  if (!ok.length && !failed.length) return;
+  const parts = [];
+  if (ok.length) parts.push(ok.length === 1 ? `Shared "${ok[0]}"` : `Shared ${ok.length} files`);
+  if (failed.length === 1) parts.push(`"${failed[0].name}": ${failed[0].why}`);
+  else if (failed.length) parts.push(`${failed.length} files not shared: ${[...new Set(failed.map(x => x.why))].join('; ')}`);
+  toast(parts.join(' · '), failed.length ? 6000 : 2600);
 }
 
 function upload(f) {
-  active++;
   const ext = (f.name.includes('.') ? f.name.split('.').pop() : 'file').slice(0, 4);
   const li = document.createElement('li'); li.className = 'item up';
-  li.innerHTML = `<div class="ico t-${typeOf(ext)}"></div><div class="meta"><div class="name"></div><div class="bar"><i></i></div><div class="muted">Starting…</div></div><div class="acts"><button class="btn ghost">Cancel</button></div>`;
+  li.innerHTML = `<div class="ico t-${typeOf(ext)}"></div><div class="meta"><div class="name"></div><div class="bar"><i></i></div><div class="muted">Waiting…</div></div><div class="acts"><button class="btn ghost">Cancel</button></div>`;
   li.querySelector('.ico').textContent = ext;
   li.querySelector('.name').textContent = f.name;
-  $('#files').prepend(li);
+  const info = li.querySelector('.muted'), bar = li.querySelector('.bar i');
+  const rows = $('#files').querySelectorAll('.up');
+  if (rows.length) rows[rows.length - 1].after(li); else $('#files').prepend(li);
   $('#empty').style.display = 'none';
 
-  const xhr = new XMLHttpRequest();
-  xhr.open('POST', '/api/upload');
-  xhr.setRequestHeader('X-File-Name', encodeURIComponent(f.name));
-  xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-  xhr.upload.onprogress = e => {
-    if (!e.lengthComputable) return;
-    const pct = e.loaded / e.total * 100;
-    li.querySelector('.bar i').style.width = pct + '%';
-    li.querySelector('.muted').textContent = `${fmt(e.loaded)} of ${fmt(e.total)} · ${Math.round(pct)}%`;
+  let xhr = null, retry = 0, cancelled = false;
+  const finish = why => { // why = reason it failed, or nothing if it was shared
+    active--; li.remove();
+    if (why) batch.failed.push({ name: f.name, why }); else batch.ok.push(f.name);
+    render(); pump();
   };
-  li.querySelector('button').onclick = () => xhr.abort();
-  xhr.onloadend = () => {
-    active--; li.remove(); render();
-    if (xhr.status === 200) return toast(`Shared "${f.name}"`);
-    if (xhr.status === 0) return toast(`Upload of "${f.name}" stopped`);
-    let m = 'Upload failed'; try { m = JSON.parse(xhr.responseText).error; } catch {}
-    toast(`"${f.name}": ${m}`);
+
+  const refused = (status, body) => {
+    if (status === 503) { // server busy: keep our place and try again shortly
+      bar.style.width = 0; info.textContent = 'Server busy, retrying…';
+      retry = setTimeout(() => { retry = 0; start(); }, 2000);
+      return;
+    }
+    if (status === 0) return finish('upload stopped');
+    let m = 'Upload failed'; try { m = JSON.parse(body).error || m; } catch {}
+    finish(m);
   };
-  xhr.send(f);
+
+  async function start() {
+    info.textContent = 'Starting…';
+    xhr = null;
+    // Ask first, so a file that won't fit isn't sent for nothing
+    let status = 0, body = '';
+    try { const r = await fetch('/api/upload-check?size=' + f.size); body = await r.text(); status = r.status; } catch {}
+    if (cancelled) return finish('cancelled');
+    if (status !== 200) return refused(status, body);
+
+    xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/upload');
+    xhr.setRequestHeader('X-File-Name', encodeURIComponent(f.name));
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.upload.onprogress = e => {
+      if (!e.lengthComputable) return;
+      const pct = e.loaded / e.total * 100;
+      bar.style.width = pct + '%';
+      info.textContent = `${fmt(e.loaded)} of ${fmt(e.total)} · ${Math.round(pct)}%`;
+    };
+    xhr.onloadend = () => {
+      if (xhr.status === 200) return finish();
+      if (cancelled) return finish('cancelled');
+      refused(xhr.status, xhr.responseText);
+    };
+    xhr.send(f);
+  }
+
+  li.querySelector('button').onclick = () => {
+    cancelled = true;
+    const at = queue.indexOf(start);
+    if (at >= 0) { queue.splice(at, 1); li.remove(); render(); pump(); }   // still waiting
+    else if (retry) { clearTimeout(retry); retry = 0; finish('cancelled'); } // between retries
+    else if (xhr) xhr.abort();                                             // uploading (while checking, start() sees the flag)
+  };
+  queue.push(start);
 }
 
 $('#picker').onchange = e => { handle(e.target.files); e.target.value = ''; };
