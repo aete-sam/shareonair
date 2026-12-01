@@ -303,6 +303,13 @@ async function deleteFile(room, id) {
   return true;
 }
 
+// Sends a small text file from public/.
+async function sendFile(res, code, name, type) {
+  const body = await fsp.readFile(path.join(__dirname, 'public', name));
+  res.writeHead(code, { 'Content-Type': type, 'Content-Length': body.length, 'Cache-Control': 'no-cache' });
+  res.end(body);
+}
+
 // ---------- Server ----------
 const server = http.createServer(async (req, res) => {
   try {
@@ -325,6 +332,9 @@ const server = http.createServer(async (req, res) => {
         fs.createReadStream(file).pipe(res);
       });
     }
+
+    if (req.method === 'GET' && p === '/sitemap.xml') return await sendFile(res, 200, 'sitemap.xml', 'application/xml; charset=utf-8');
+    if (req.method === 'GET' && !p.startsWith('/api/')) return await sendFile(res, 404, '404.html', 'text/html; charset=utf-8');
 
     const room = getRoom(req);
 
