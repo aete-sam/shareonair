@@ -18,6 +18,7 @@ const MAX_UPLOADS_TOTAL = Number(process.env.MAX_UPLOADS_TOTAL) || 20; // simult
 const TTL_HOURS = Number(process.env.TTL_HOURS) || 1;               // auto-delete after
 const TRUST_PROXY = process.env.TRUST_PROXY !== '0';                // read X-Forwarded-For (needed on Render/Railway/etc.)
 const MAX_TEXT = 100000;                                            // characters
+const MAX_PRIVATE_ROOMS = Number(process.env.MAX_PRIVATE_ROOMS) || 5000; // private rooms open at once
 
 const MAX_FILE = MAX_FILE_MB * 1024 * 1024;
 const MAX_ROOM_BYTES = MAX_ROOM_MB * 1024 * 1024;
@@ -66,14 +67,55 @@ const rooms = new Map();
 let totalBytes = 0;    // bytes stored + reserved by in-progress uploads, across all networks
 let totalUploads = 0;  // uploads in progress, across all networks
 
-function getRoom(req) {
-  const id = crypto.createHash('sha256').update(networkKey(clientIp(req))).digest('hex').slice(0, 20);
-  let room = rooms.get(id);
-  if (!room) {
-    room = { id, text: '', textUpdated: 0, files: new Map(), bytes: 0, clients: new Set() };
-    rooms.set(id, room);
-  }
-  return room;
+const hash = s => crypto.createHash('sha256').update(s).digest('hex').slice(0, 20);
+const newRoom = (id, extra) => ({ id, text: '', textUpdated: 0, files: new Map(), bytes: 0, clients: new Set(), ...extra });
+
+function networkRoom(req) {
+  const id = hash(networkKey(clientIp(req)));
+  if (!rooms.has(id)) rooms.set(id, newRoom(id));
+  return rooms.get(id);
+}
+
+// ---------- Private rooms (anyone with the code, from any network) ----------
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I, so codes are easy to read out
+const CODE_LENGTH = 6;                                 // 32^6 = about a billion codes
+const privateId = code => 'p' + hash('private:' + code);
+const cleanCode = raw => String(raw).toUpperCase().replace(/[^A-Z0-9]/g, '');
+let privateRooms = 0;
+
+// Counts per network over a time window, to stop people guessing codes or creating endless rooms.
+const wrongCodes = new Map(), roomsMade = new Map();
+function counter(map, req, ms) {
+  const key = networkKey(clientIp(req)), now = Date.now();
+  let c = map.get(key);
+  if (!c || c.until < now) map.set(key, c = { count: 0, until: now + ms });
+  return c;
+}
+
+function createPrivateRoom(req) {
+  const made = counter(roomsMade, req, 3600 * 1000);
+  if (made.count >= 30) return [429, 'Too many private rooms created from your network. Please try again later.'];
+  if (privateRooms >= MAX_PRIVATE_ROOMS) return [503, 'The server is busy. Please try again in a little while.'];
+  let code;
+  do code = Array.from({ length: CODE_LENGTH }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join('');
+  while (rooms.has(privateId(code)));
+  made.count++; privateRooms++;
+  rooms.set(privateId(code), newRoom(privateId(code), { code, touched: Date.now() }));
+  return code;
+}
+
+// The room a request is for: its private room if it names one with ?room=, otherwise its network's room.
+// Gives { room } or { error: [status, message] }.
+function findRoom(req, url) {
+  const raw = url.searchParams.get('room');
+  if (raw === null) return { room: networkRoom(req) };
+  const wrong = counter(wrongCodes, req, 15 * 60 * 1000);
+  if (wrong.count >= 20) return { error: [429, 'Too many wrong codes. Please wait 15 minutes and try again.'] };
+  const code = cleanCode(raw);
+  const room = code.length === CODE_LENGTH && rooms.get(privateId(code));
+  if (!room) { wrong.count++; return { error: [404, 'No private room with this code. It may have expired.'], noRoom: true }; }
+  room.touched = Date.now();
+  return { room };
 }
 
 function stateOf(room) {
@@ -104,9 +146,9 @@ function send(res, code, obj, headers = {}) {
 
 // Reply to an upload we refuse. Browsers only see the reason if the connection stays open until
 // they finish sending, so read and discard the body. Only cut off bodies that are too big or have no size.
-function refuse(req, res, code, error) {
+function refuse(req, res, code, error, extra = {}) {
   const drain = Number(req.headers['content-length']) <= MAX_FILE;
-  send(res, code, { error }, drain ? {} : { Connection: 'close' });
+  send(res, code, { error, ...extra }, drain ? {} : { Connection: 'close' });
   req.resume();
   if (!drain) setTimeout(() => req.destroy(), 5000).unref();
 }
@@ -336,7 +378,19 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && p === '/sitemap.xml') return await sendFile(res, 200, 'sitemap.xml', 'application/xml; charset=utf-8');
     if (req.method === 'GET' && !p.startsWith('/api/')) return await sendFile(res, 404, '404.html', 'text/html; charset=utf-8');
 
-    const room = getRoom(req);
+    if (req.method === 'POST' && p === '/api/rooms') {
+      const made = createPrivateRoom(req);
+      return typeof made === 'string' ? send(res, 200, { code: made }) : send(res, made[0], { error: made[1] });
+    }
+
+    const found = findRoom(req, url);
+    if (found.error) {
+      const [code, error] = found.error;
+      const extra = { noRoom: !!found.noRoom };
+      if (req.method === 'POST' && p === '/api/upload') return refuse(req, res, code, error, extra);
+      return send(res, code, { error, ...extra });
+    }
+    const room = found.room;
 
     if (req.method === 'GET' && p === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
@@ -387,14 +441,17 @@ server.requestTimeout = 30 * 60 * 1000;
 // ---------- Expiry ----------
 async function cleanup() {
   const cutoff = Date.now() - TTL_MS;
+  for (const map of [wrongCodes, roomsMade]) for (const [k, c] of map) if (c.until < Date.now()) map.delete(k);
   for (const room of rooms.values()) {
     let changed = false;
     for (const f of [...room.files.values()]) if (f.uploaded < cutoff) { await deleteFile(room, f.id); changed = true; }
     if (room.text && room.textUpdated < cutoff) { room.text = ''; changed = true; }
     if (changed) broadcast(room);
     // room.bytes > 0 with no files means an upload is still running — keep the room until it finishes.
-    if (!room.files.size && !room.bytes && !room.text && !room.clients.size) {
+    // An empty private room stays open for a while after its last use, so its code still works.
+    if (!room.files.size && !room.bytes && !room.text && !room.clients.size && !(room.code && room.touched > cutoff)) {
       rooms.delete(room.id);
+      if (room.code) privateRooms--;
       fsp.rm(path.join(DATA_DIR, room.id), { recursive: true, force: true }).catch(() => {});
     }
   }

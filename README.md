@@ -6,6 +6,7 @@ No codes, no links, no accounts: open the site, then upload or download.
 - Text sharing: Save, Copy, Clear, with live updates on every device
 - Files: up to **50 MB each**, **200 MB per network**, any number of files, with drag-and-drop, paste and progress bars
 - **Download all** button: every shared file in one ZIP
+- **Private rooms**: share with anyone, on any network, using a 6-character code or a link (`/?room=CODE`)
 - Live "devices online" count (Server-Sent Events)
 - Everything auto-deletes after 1 hour
 - No dependencies: only Node.js 18+
@@ -14,6 +15,12 @@ No codes, no links, no accounts: open the site, then upload or download.
 The server groups visitors by **public IP address**. Every device behind one router
 shares one public IPv4, so they land in the same space. IPv6 devices are grouped by their
 /64 network prefix. If you run the server inside your own LAN, all private-IP devices share one space.
+
+## Private rooms
+Anyone who has a room's code can join it from any network. Codes are 6 characters from an alphabet without
+look-alikes (no 0/O or 1/I), so there are about a billion of them. To stop guessing, a network that tries 20 wrong
+codes is paused for 15 minutes, and each network can create up to 30 rooms an hour. An empty room closes when it
+hasn't been used for `TTL_HOURS`. Like everything else, rooms are lost when the server restarts.
 
 ## Run locally
 ```bash
@@ -41,6 +48,7 @@ On **Cloudflare**, the free plan allows 100 MB uploads, so 50 MB is fine.
 | `MAX_TOTAL_MB` | 2048 | Total storage for the whole server, across all networks. Keep it below your host's free disk space |
 | `MAX_UPLOADS_TOTAL` | 20 | Simultaneous uploads for the whole server. Extra uploads wait and retry automatically |
 | `TTL_HOURS` | 1 | Auto-delete after (hours) |
+| `MAX_PRIVATE_ROOMS` | 5000 | Private rooms open at once, across the whole server |
 | `TRUST_PROXY` | 1 | Read real IP from `X-Forwarded-For`. Set to `0` if exposed directly with no proxy |
 
 ## Files

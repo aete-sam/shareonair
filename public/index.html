@@ -96,7 +96,7 @@
   .chip{flex:none;font-size:13px;background:var(--chip);color:var(--chip-ink);padding:5px 10px;border-radius:8px}
   .muted{color:var(--muted);font-size:14px}
 
-  textarea{display:block;width:100%;min-height:max(300px,calc(100vh - 520px));resize:vertical;border:1px solid var(--field-line);border-radius:14px;padding:18px 20px;font:16px/1.6 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;background:var(--field);color:var(--ink);transition:border-color .15s,box-shadow .15s}
+  textarea{display:block;width:100%;min-height:max(280px,calc(100vh - 608px));resize:vertical;border:1px solid var(--field-line);border-radius:14px;padding:18px 20px;font:16px/1.6 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;background:var(--field);color:var(--ink);transition:border-color .15s,box-shadow .15s}
   textarea::placeholder{color:var(--muted)}
   textarea:focus{outline:0;border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 18%,transparent)}
 
@@ -112,6 +112,39 @@
   .btn.primary:hover{background:var(--brand-hover);border-color:var(--brand-hover)}
   .btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--field-line)}
   .btn.ghost:hover{background:var(--chip)}
+
+  /* Room bar: where you're sharing */
+  .roombar{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;margin-bottom:16px;padding:12px 12px 12px 18px;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+  .roombar.private{border-color:color-mix(in srgb,var(--brand) 45%,var(--line))}
+  .where{display:flex;align-items:center;gap:14px;flex:1 1 auto;min-width:0}
+  .roombar:not(.private){flex-wrap:nowrap}
+  .where .ico2{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:var(--brand-soft);color:var(--brand)}
+  :root[data-theme="dark"] .where .ico2{color:#8da2ff}
+  .where .ico2 svg{width:20px;height:20px}
+  .where .lock,.roombar.private .where .wifi{display:none}
+  .roombar.private .where .lock{display:block}
+  .where strong{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:16px}
+  .code{padding:2px 9px;border-radius:7px;background:var(--brand-soft);color:var(--brand-ink);font:700 15px "JetBrains Mono",ui-monospace,monospace;letter-spacing:1px}
+  .btn.sm{height:38px;padding:0 14px;font-size:14px}
+  .btn:disabled{opacity:.6;cursor:default}
+
+  /* Private room window */
+  dialog{width:min(480px,calc(100vw - 32px));padding:28px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--ink);box-shadow:0 24px 64px rgba(10,14,40,.3)}
+  dialog::backdrop{background:rgba(10,12,28,.5)}
+  dialog h2{margin:0 0 6px;padding-right:36px;font-size:22px}
+  .close{position:absolute;top:16px;right:16px;display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:10px;background:none;color:var(--muted);font-size:24px;line-height:1;cursor:pointer}
+  .close:hover{background:var(--chip);color:var(--ink)}
+  .wide{width:100%;margin-top:22px}
+  .or{display:flex;align-items:center;gap:12px;margin:22px 0 14px;color:var(--muted);font-size:14px}
+  .or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+  .join{display:flex;gap:8px}
+  .join input{flex:1;min-width:0;height:44px;padding:0 14px;border:1px solid var(--field-line);border-radius:10px;background:var(--field);color:var(--ink);font:700 17px "JetBrains Mono",ui-monospace,monospace;letter-spacing:2px;text-transform:uppercase}
+  .join input::placeholder{font:400 15px "Plus Jakarta Sans",system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--muted)}
+  .join input:focus{outline:0;border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 18%,transparent)}
+  .err{min-height:21px;margin:8px 0 0;color:var(--bad);font-size:14px}
+  .bigcode{margin:22px 0 14px;padding:18px;border-radius:14px;background:var(--brand-soft);color:var(--brand-ink);text-align:center;font:700 40px "JetBrains Mono",ui-monospace,monospace;letter-spacing:6px}
+  .made-btns{display:flex;gap:8px;flex-wrap:wrap}
+  .made-btns .btn{flex:1}
 
   /* Files */
   .drop{display:flex;flex-direction:column;align-items:center;gap:4px;border:2px dashed var(--drop-line);border-radius:16px;background:var(--drop);padding:40px 20px 44px;cursor:pointer;text-align:center;transition:.15s}
@@ -179,8 +212,14 @@
     .tabs button{font-size:16px;padding:11px}
     textarea{min-height:260px;font-size:15px;padding:14px 16px}
     .btn{height:42px;padding:0 16px;font-size:15px}
+    .btn.sm{height:38px;padding:0 12px;font-size:14px}
+    dialog{padding:24px 20px}
+    .bigcode{font-size:34px;letter-spacing:4px}
   }
   @media (max-width:560px){
+    .roombar{padding:12px}
+    .roombar.private .btns{width:100%}
+    .roombar.private .btns .btn{flex:1}
     .m-only{display:block}
     .pill.ttl,#readyCount{display:none}
     .theme{width:36px;height:36px;flex:none}
@@ -195,6 +234,9 @@
     .acts .btn .lbl{display:none}
   }
   @media (max-width:400px){
+    .roombar:not(.private){flex-wrap:wrap}
+    .roombar .btns{width:100%}
+    .roombar .btns .btn{flex:1}
     header{gap:8px;padding:12px}
     .brand{font-size:20px;gap:6px;letter-spacing:-.5px}
     .brand .logo{width:34px;height:34px}
@@ -203,7 +245,7 @@
   }
   @media (max-width:380px){
     .row .btns{width:100%}
-    .row .btns .btn{flex:1}
+    .row .btns .btn{flex:1;padding:0 8px}
   }
 </style>
 </head>
@@ -227,6 +269,17 @@
 </div>
 
 <main>
+  <div id="roombar" class="roombar">
+    <div class="where">
+      <span class="ico2"><svg class="wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a15 15 0 0 1 20 0"/><path d="M5.5 12.5a10 10 0 0 1 13 0"/><path d="M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r=".6" fill="currentColor"/></svg><svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+      <div><strong id="roomTitle">Same Wi-Fi</strong><div id="roomSub" class="muted">Shared with every device on this network</div></div>
+    </div>
+    <div class="btns">
+      <button id="copyLink" class="btn ghost sm" style="display:none">Copy link</button>
+      <button id="roomBtn" class="btn primary sm">Private room</button>
+    </div>
+  </div>
+
   <nav class="tabs">
     <button data-tab="text" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Text</button>
     <button data-tab="files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18V6a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v2"/><path d="M3 18l2.6-6.5A2 2 0 0 1 7.5 10H21l-2.7 7.2a2 2 0 0 1-1.9 1.3H5a2 2 0 0 1-2-.5z"/></svg>Files <b id="fileCount"></b></button>
@@ -236,7 +289,7 @@
     <div class="head">
       <div>
         <h2>Shared Text</h2>
-        <p class="sub">Instant clipboard synced across every device on this Wi-Fi.</p>
+        <p class="sub" id="textSub">Instant clipboard synced across every device on this Wi-Fi.</p>
       </div>
       <span id="charCount" class="chip mono">0 chars</span>
     </div>
@@ -280,9 +333,35 @@
 
 <footer>
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a15 15 0 0 1 20 0"/><path d="M5.5 12.5a10 10 0 0 1 13 0"/><path d="M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r=".6" fill="currentColor"/></svg>
-  <span>Visible to every device on the same Wi-Fi / network · everything auto-deletes after <span id="ttl">1 hour</span></span>
+  <span><span id="who">Visible to every device on the same Wi-Fi / network</span> · everything auto-deletes after <span id="ttl">1 hour</span></span>
 </footer>
 <div id="toast"></div>
+
+<dialog id="roomDialog" aria-labelledby="dlgTitle">
+  <form method="dialog"><button class="close" aria-label="Close">&times;</button></form>
+  <div id="dlgStart">
+    <h2 id="dlgTitle">Private room</h2>
+    <p class="sub">Share files and text with anyone, on any network. Only people with the room's code can see what's inside.</p>
+    <button id="createRoom" class="btn primary wide">Create a private room</button>
+    <div class="or">or join one</div>
+    <form id="joinForm" class="join">
+      <input id="codeInput" aria-label="Room code" placeholder="Code, like K7P-4QX" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+      <button class="btn ghost">Join</button>
+    </form>
+    <p id="joinError" class="err" role="alert"></p>
+  </div>
+  <div id="dlgMade" style="display:none">
+    <h2>Your private room is ready</h2>
+    <p class="sub">Send the code or link to anyone you want to share with. It works on any network.</p>
+    <div id="bigCode" class="bigcode"></div>
+    <div class="made-btns">
+      <button id="copyCode" class="btn ghost">Copy code</button>
+      <button id="copyLink2" class="btn ghost">Copy link</button>
+      <button id="shareLink" class="btn ghost" style="display:none">Share</button>
+    </div>
+    <button id="doneBtn" class="btn primary wide">Start sharing</button>
+  </div>
+</dialog>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -294,8 +373,26 @@ const ta = $('#text');
 let state = { text: '', files: [], used: 0, limits: { maxFile: 50 * 1048576, maxRoom: 200 * 1048576, ttlHours: 1 } };
 let dirty = false, savedText = '';
 
+// ---------- Rooms ----------
+// ROOM is the private room's code, or '' when sharing with the same Wi-Fi.
+const cleanCode = raw => String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const showCode = code => code.slice(0, 3) + '-' + code.slice(3);
+let ROOM = cleanCode(new URLSearchParams(location.search).get('room'));
+if (ROOM.length !== 6) { if (ROOM) history.replaceState(null, '', '/'); ROOM = ''; }
+const here = () => ROOM ? 'in this room' : 'on this network';
+const roomLink = () => location.origin + '/?room=' + ROOM;
+// Adds the room to an app address, so the server knows which room it's for.
+const apiUrl = path => ROOM ? path + (path.includes('?') ? '&' : '?') + 'room=' + ROOM : path;
+// Always gives [status, data]. Status 0 means there was no usable reply.
+const getJson = (path, options) => fetch(path, options).then(r => r.json().then(d => [r.status, d], () => [0, {}]), () => [0, {}]);
+
 const fmt = n => { const u = ['B','KB','MB','GB']; let i = 0; while (n >= 1024 && i < 3) { n /= 1024; i++; } return (i ? n.toFixed(1) : n) + ' ' + u[i]; };
 const ago = t => { const s = (Date.now() - t) / 1000; if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + ' min ago'; return Math.floor(s / 3600) + ' h ago'; };
+async function copyText(text, done) {
+  try { await navigator.clipboard.writeText(text); }
+  catch { const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
+  toast(done);
+}
 const toast = (m, ms = 2600) => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); };
 
 const ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>';
@@ -348,11 +445,12 @@ function render() {
 
   const n = state.files.length;
   $('#fileCount').textContent = n || '';
+  $('#downloadAll').href = apiUrl('/api/download-all');
   $('#downloadAll').style.display = n > 1 ? '' : 'none'; // one file already has its own button
   $('#readyCount').textContent = n ? `${n} item${n === 1 ? '' : 's'} ready` : '';
   $('#empty').style.display = n || active || queue.length ? 'none' : '';
   const used = state.used || 0, pct = L.maxRoom ? used / L.maxRoom * 100 : 0;
-  $('#usage').textContent = `${fmt(used)} of ${fmt(L.maxRoom)} used on this network`;
+  $('#usage').textContent = `${fmt(used)} of ${fmt(L.maxRoom)} used ${here()}`;
   $('#usagePct').textContent = (pct < 10 ? pct.toFixed(1) : Math.round(pct)) + '%';
   $('#usageBar').style.width = Math.min(100, pct) + '%';
 
@@ -367,10 +465,10 @@ function render() {
     li.querySelector('.name').textContent = f.name;
     li.querySelector('.name').title = f.name;
     li.querySelector('.muted').textContent = `${fmt(f.size)} · ${ago(f.uploaded)}`;
-    const a = li.querySelector('a'); a.href = '/api/files/' + f.id; a.setAttribute('download', f.name);
+    const a = li.querySelector('a'); a.href = apiUrl('/api/files/' + f.id); a.setAttribute('download', f.name);
     li.querySelector('button').onclick = async () => {
-      if (!confirm(`Delete "${f.name}" for everyone on this network?`)) return;
-      const r = await fetch('/api/files/' + f.id, { method: 'DELETE' });
+      if (!confirm(`Delete "${f.name}" for everyone ${here()}?`)) return;
+      const r = await fetch(apiUrl('/api/files/' + f.id), { method: 'DELETE' });
       if (!r.ok) toast('Could not delete');
     };
     ul.append(li);
@@ -385,26 +483,117 @@ function setStatus(on, devices) {
 }
 
 // ---------- Live updates ----------
-const es = new EventSource('/api/events');
-es.onmessage = e => { state = JSON.parse(e.data); render(); setStatus(true, state.devices); };
-es.onerror = () => setStatus(false);
+let es = null;
+function connect() {
+  if (es) es.close();
+  const source = es = new EventSource(apiUrl('/api/events'));
+  source.onmessage = e => { if (source === es) { state = JSON.parse(e.data); render(); setStatus(true, state.devices); } };
+  source.onerror = async () => {
+    if (source !== es) return;
+    setStatus(false);
+    if (source.readyState !== EventSource.CLOSED) return; // the browser keeps retrying by itself
+    // The server refused (not just a dropped connection): find out why
+    const [status, data] = await getJson(apiUrl('/api/state'));
+    if (source !== es) return;
+    if (ROOM && (data.noRoom || status === 429)) {
+      switchRoom('', true);
+      return toast(data.noRoom ? 'That private room has expired, so you\'re back on Same Wi-Fi sharing.' : data.error, 7000);
+    }
+    setTimeout(() => { if (source === es) connect(); }, 3000);
+  };
+}
+
+// Shows which room you're in, everywhere it matters.
+function showRoom() {
+  const p = !!ROOM;
+  $('#roombar').classList.toggle('private', p);
+  $('#roomTitle').innerHTML = p ? `Private room <span class="code">${showCode(ROOM)}</span>` : 'Same Wi-Fi';
+  $('#roomSub').textContent = p ? 'Anyone with the code can join, on any network' : 'Shared with every device on this network';
+  $('#roomBtn').textContent = p ? 'Leave' : 'Private room';
+  $('#roomBtn').className = 'btn sm ' + (p ? 'ghost' : 'primary');
+  $('#copyLink').style.display = p ? '' : 'none';
+  $('#textSub').textContent = p ? 'Instant clipboard shared with everyone in this private room.' : 'Instant clipboard synced across every device on this Wi-Fi.';
+  ta.placeholder = p ? 'Type or paste text here, then tap Save. Everyone in this room will see it.' : 'Type or paste text here, then tap Save. Every device on your Wi-Fi will see it.';
+  $('#empty').textContent = p ? 'No files shared in this room yet.' : 'No files shared on this network yet.';
+  $('#who').textContent = p ? 'Visible to anyone with the code' : 'Visible to every device on the same Wi-Fi / network';
+}
+
+// Moves to another room ('' = Same Wi-Fi). Returns false if it can't right now.
+function switchRoom(code, force = false) {
+  if (!force && (active || queue.length)) { toast('Please wait for your uploads to finish first.'); return false; }
+  if (!force && dirty && ta.value && !confirm('Leave without saving the text you typed?')) return false;
+  ROOM = code;
+  history.replaceState(null, '', code ? '/?room=' + code : '/');
+  dirty = false; savedText = ''; ta.value = '';
+  state = { text: '', files: [], used: 0, devices: 0, limits: state.limits };
+  render(); showRoom(); setStatus(false); connect();
+  return true;
+}
+
+// ---------- Private room window ----------
+const dialog = $('#roomDialog');
+const joinError = m => { $('#joinError').textContent = m; };
+function openRoomWindow() {
+  $('#dlgStart').style.display = ''; $('#dlgMade').style.display = 'none';
+  $('#codeInput').value = ''; joinError('');
+  dialog.showModal();
+}
+dialog.addEventListener('click', e => { // clicking outside the window closes it
+  if (e.target !== dialog) return; // a button inside it (also when pressed with the keyboard)
+  const r = dialog.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+});
+$('#roomBtn').onclick = () => {
+  if (!ROOM) return openRoomWindow();
+  if (switchRoom('')) toast('Left the private room. You\'re back on Same Wi-Fi sharing.');
+};
+$('#createRoom').onclick = async () => {
+  const b = $('#createRoom'); b.disabled = true; joinError('');
+  const [status, data] = await getJson('/api/rooms', { method: 'POST' });
+  b.disabled = false;
+  if (status !== 200) return joinError(data.error || 'Couldn\'t reach the server. Please try again.');
+  if (!switchRoom(data.code)) return dialog.close();
+  $('#bigCode').textContent = showCode(ROOM);
+  $('#dlgStart').style.display = 'none'; $('#dlgMade').style.display = '';
+  $('#doneBtn').focus();
+};
+$('#joinForm').onsubmit = async e => {
+  e.preventDefault();
+  const code = cleanCode($('#codeInput').value);
+  if (code.length !== 6) return joinError('Room codes have 6 letters and numbers, like K7P-4QX.');
+  const b = e.submitter || $('#joinForm button'); b.disabled = true; joinError('');
+  const [status, data] = await getJson('/api/state?room=' + code);
+  b.disabled = false;
+  if (status !== 200) return joinError(data.error || 'Couldn\'t reach the server. Please try again.');
+  if (switchRoom(code)) { dialog.close(); toast('Joined private room ' + showCode(code)); }
+};
+$('#copyLink').onclick = $('#copyLink2').onclick = () => copyText(roomLink(), 'Link copied');
+$('#copyCode').onclick = () => copyText(showCode(ROOM), 'Code copied');
+if (navigator.share) {
+  $('#shareLink').style.display = '';
+  $('#shareLink').onclick = () => navigator.share({ title: 'ShareOnAir private room', text: 'Join my ShareOnAir private room with code ' + showCode(ROOM), url: roomLink() }).catch(() => {});
+}
+$('#doneBtn').onclick = () => dialog.close();
+
+showRoom();
+connect();
 setInterval(render, 30000); // refresh "x min ago" labels
 
 // ---------- Text ----------
 ta.addEventListener('input', () => { dirty = ta.value !== state.text; renderTextMeta(); });
 async function saveText(text) {
-  const r = await fetch('/api/text', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+  const r = await fetch(apiUrl('/api/text'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
   if (!r.ok) return toast('Could not save text');
   dirty = false; toast(text ? 'Text shared' : 'Text cleared');
 }
 $('#saveText').onclick = () => saveText(ta.value);
-$('#clearText').onclick = () => { if (!ta.value || confirm('Clear the text for everyone on this network?')) { ta.value = ''; saveText(''); } };
+$('#clearText').onclick = () => { if (!ta.value || confirm(`Clear the text for everyone ${here()}?`)) { ta.value = ''; saveText(''); } };
 $('#copyText').onclick = async () => {
   try { await navigator.clipboard.writeText(ta.value); }
   catch { ta.select(); document.execCommand('copy'); }
   toast('Copied');
 };
-document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveText(ta.value); } });
+document.addEventListener('keydown', e => { if (dialog.open) return; if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveText(ta.value); } });
 
 // ---------- Files ----------
 function handle(list) {
@@ -464,12 +653,12 @@ function upload(f) {
     xhr = null;
     // Ask first, so a file that won't fit isn't sent for nothing
     let status = 0, body = '';
-    try { const r = await fetch('/api/upload-check?size=' + f.size); body = await r.text(); status = r.status; } catch {}
+    try { const r = await fetch(apiUrl('/api/upload-check?size=' + f.size)); body = await r.text(); status = r.status; } catch {}
     if (cancelled) return finish('cancelled');
     if (status !== 200) return refused(status, body);
 
     xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/upload');
+    xhr.open('POST', apiUrl('/api/upload'));
     xhr.setRequestHeader('X-File-Name', encodeURIComponent(f.name));
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.upload.onprogress = e => {
@@ -505,7 +694,7 @@ drop.addEventListener('drop', e => handle(e.dataTransfer.files));
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); if (!drop.contains(e.target)) { document.querySelector('[data-tab=files]').click(); handle(e.dataTransfer.files); } });
 // Paste files (e.g. screenshots) with Ctrl+V when not typing in the text box
-document.addEventListener('paste', e => { if (e.target !== ta && e.clipboardData.files.length) handle(e.clipboardData.files); });
+document.addEventListener('paste', e => { if (dialog.open) return; if (e.target !== ta && e.clipboardData.files.length) handle(e.clipboardData.files); });
 </script>
 </body>
 </html>
