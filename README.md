@@ -7,10 +7,21 @@ No codes, no links, no accounts: open the site, then upload or download.
 - Files: up to **50 MB each**, **200 MB per network**, any number of files, with drag-and-drop, paste and progress bars
 - **Download all** button: every shared file in one ZIP
 - **Direct sharing** for big files on Same Wi-Fi: files too big for the server go straight from the sender's device (up to 2 GB)
-- **Private rooms**: share with anyone, on any network, using a 6-character code or a link (`/?room=CODE`)
+- **Private rooms** (`/private`): share with anyone, on any network, using a 6-character code or a link (`/private?room=CODE`)
 - Live "devices online" count (Server-Sent Events)
 - Everything auto-deletes after 1 hour
 - No dependencies: only Node.js 18+
+
+## Pages
+| Address | Page |
+|---|---|
+| `/` | Home: sharing with devices on the same network |
+| `/private` | Private room: create or join a room, then share in it (same page as Home, in room mode) |
+| `/about` | About |
+| `/contact` | Contact. **Replace `hello@example.com` in `public/contact.html` with your real address** |
+
+Old room links (`/?room=CODE`) are forwarded to `/private?room=CODE`. The header and menu are repeated in
+`index.html`, `about.html` and `contact.html`, so change all three if you edit them.
 
 ## How "same network" works
 The server groups visitors by **public IP address**. Every device behind one router
@@ -68,4 +79,6 @@ On **Cloudflare**, the free plan allows 100 MB uploads, so 50 MB is fine.
 
 ## Files
 - `server.js`: HTTP server, network grouping, uploads, downloads, live updates, expiry
-- `public/index.html`: the whole frontend (one file)
+- `public/index.html`: the sharing page (Home and Private room)
+- `public/about.html`, `public/contact.html`: About and Contact pages
+- `public/assets/site.css`, `public/assets/site.js`: shared by every page (colours, header, menu, buttons, light / dark)
