@@ -35,7 +35,7 @@ svg{flex:none}
 
 /* Header */
 .topbar{position:relative;z-index:20;background:var(--card);border-bottom:1px solid var(--line)}
-header{display:flex;justify-content:space-between;align-items:center;gap:16px;max-width:1080px;margin:0 auto;padding:16px 24px}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;max-width:1200px;margin:0 auto;padding:16px 24px}
 .brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:28px;letter-spacing:-.6px;color:var(--ink);text-decoration:none}
 .brand .logo{width:52px;height:52px;display:block}
 .brand .logo-dark{display:none}
@@ -61,7 +61,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:16px;ma
 :root[data-theme="dark"] .theme .moon{display:none}
 
 /* Menu (Home, Private room, About, Contact). On small screens it opens from the menu button. */
-.nav{display:flex;align-items:center;gap:4px;margin:0 auto 0 8px}
+.nav{display:flex;align-items:center;gap:6px}
 .nav a,.nav-theme{display:flex;align-items:center;gap:10px;padding:8px 14px;border:0;border-radius:10px;background:none;color:var(--muted);font-size:15px;font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer}
 .nav a:hover,.nav-theme:hover{background:var(--chip);color:var(--ink)}
 .nav a[aria-current="page"]{background:var(--brand-soft);color:var(--brand-ink)}
@@ -105,8 +105,11 @@ header{display:flex;justify-content:space-between;align-items:center;gap:16px;ma
 .page .contact h2{margin:0;font-size:15px;font-weight:600;color:var(--muted)}
 .page .contact p{margin:2px 0 0;font-size:22px;font-weight:700;overflow-wrap:anywhere}
 
-@media (max-width:1100px){
-  .pill.ttl{display:none}
+/* Computers and big tablets: logo left, menu in the middle, buttons right */
+@media (min-width:901px){
+  header{display:grid;grid-template-columns:1fr auto 1fr}
+  .brand{justify-self:start}
+  .pills{justify-self:end}
 }
 @media (max-width:900px){
   .menu-btn{display:grid}
