@@ -6,6 +6,7 @@ No codes, no links, no accounts: open the site, then upload or download.
 - Text sharing: Save, Copy, Clear, with live updates on every device
 - Files: up to **50 MB each**, **200 MB per network**, any number of files, with drag-and-drop, paste and progress bars
 - **Download all** button: every shared file in one ZIP
+- **Direct sharing** for big files on Same Wi-Fi: files too big for the server go straight from the sender's device (up to 2 GB)
 - **Private rooms**: share with anyone, on any network, using a 6-character code or a link (`/?room=CODE`)
 - Live "devices online" count (Server-Sent Events)
 - Everything auto-deletes after 1 hour
@@ -15,6 +16,19 @@ No codes, no links, no accounts: open the site, then upload or download.
 The server groups visitors by **public IP address**. Every device behind one router
 shares one public IPv4, so they land in the same space. IPv6 devices are grouped by their
 /64 network prefix. If you run the server inside your own LAN, all private-IP devices share one space.
+
+## Direct sharing (Same Wi-Fi only)
+Files too big for the server (over `MAX_FILE_MB`, or more than the network's space left) stay on the sender's device.
+After a pop-up, they're listed for everyone on the network and downloaded straight from the sender with WebRTC,
+encrypted, so they never use the server's storage or data. The server only passes the short messages the browsers
+need to find each other. Browsers use Google's public STUN server (`stun.l.google.com`) to help them connect.
+- The sender must keep the page open and the device awake. The page asks the device to keep its screen on and
+  warns before closing. About 20 seconds after the sender leaves, their files disappear from the list.
+- Chrome and Edge on computers save straight to disk. Other browsers, including all phones, keep the file in
+  memory until it's complete.
+- Some networks (public, office, school, guest Wi-Fi) block devices from connecting to each other. Downloads
+  then fail with a message.
+- Not available in private rooms yet.
 
 ## Private rooms
 Anyone who has a room's code can join it from any network. Codes are 6 characters from an alphabet without
@@ -48,6 +62,7 @@ On **Cloudflare**, the free plan allows 100 MB uploads, so 50 MB is fine.
 | `MAX_TOTAL_MB` | 2048 | Total storage for the whole server, across all networks. Keep it below your host's free disk space |
 | `MAX_UPLOADS_TOTAL` | 20 | Simultaneous uploads for the whole server. Extra uploads wait and retry automatically |
 | `TTL_HOURS` | 1 | Auto-delete after (hours) |
+| `MAX_DIRECT_MB` | 2048 | Largest file sent directly between devices |
 | `MAX_PRIVATE_ROOMS` | 5000 | Private rooms open at once, across the whole server |
 | `TRUST_PROXY` | 1 | Read real IP from `X-Forwarded-For`. Set to `0` if exposed directly with no proxy |
 

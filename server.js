@@ -18,9 +18,11 @@ const MAX_UPLOADS_TOTAL = Number(process.env.MAX_UPLOADS_TOTAL) || 20; // simult
 const TTL_HOURS = Number(process.env.TTL_HOURS) || 1;               // auto-delete after
 const TRUST_PROXY = process.env.TRUST_PROXY !== '0';                // read X-Forwarded-For (needed on Render/Railway/etc.)
 const MAX_TEXT = 100000;                                            // characters
+const MAX_DIRECT_MB = Number(process.env.MAX_DIRECT_MB) || 2048;   // largest file sent directly between devices (never stored here)
 const MAX_PRIVATE_ROOMS = Number(process.env.MAX_PRIVATE_ROOMS) || 5000; // private rooms open at once
 
 const MAX_FILE = MAX_FILE_MB * 1024 * 1024;
+const MAX_DIRECT = MAX_DIRECT_MB * 1024 * 1024;
 const MAX_ROOM_BYTES = MAX_ROOM_MB * 1024 * 1024;
 const MAX_TOTAL_BYTES = MAX_TOTAL_MB * 1024 * 1024;
 const TTL_MS = TTL_HOURS * 3600 * 1000;
@@ -68,12 +70,77 @@ let totalBytes = 0;    // bytes stored + reserved by in-progress uploads, across
 let totalUploads = 0;  // uploads in progress, across all networks
 
 const hash = s => crypto.createHash('sha256').update(s).digest('hex').slice(0, 20);
-const newRoom = (id, extra) => ({ id, text: '', textUpdated: 0, files: new Map(), bytes: 0, clients: new Set(), ...extra });
+const newRoom = (id, extra) => ({ id, text: '', textUpdated: 0, files: new Map(), bytes: 0, clients: new Set(), peers: new Map(), direct: new Map(), ...extra });
 
 function networkRoom(req) {
   const id = hash(networkKey(clientIp(req)));
   if (!rooms.has(id)) rooms.set(id, newRoom(id));
   return rooms.get(id);
+}
+
+// ---------- Direct sharing (Same Wi-Fi only) ----------
+// Large files stay on the sender's device. The server only lists them and passes the short messages
+// browsers need to connect to each other (WebRTC). The file itself never comes through here.
+// Each open page is a "peer" with a random id and a secret key, so nobody can pretend to be someone else.
+const PEER_GRACE_MS = 20000; // after a page disconnects, keep its files listed this long in case it reconnects
+
+function connectPeer(room, url, res) {
+  const id = url.searchParams.get('peer') || '', key = url.searchParams.get('key') || '';
+  if (room.code || !/^[0-9a-f]{16,64}$/.test(id) || !/^[0-9a-f]{32,128}$/.test(key)) return null;
+  let peer = room.peers.get(id);
+  if (peer && peer.key !== key) return null; // someone else's id
+  if (!peer) room.peers.set(id, peer = { key, res: null, timer: null });
+  clearTimeout(peer.timer);
+  if (peer.res) peer.res.end(); // the same page connected again
+  peer.res = res;
+  return id;
+}
+
+function disconnectPeer(room, id, res) {
+  const peer = room.peers.get(id);
+  if (!peer || peer.res !== res) return;
+  peer.res = null;
+  peer.timer = setTimeout(() => {
+    room.peers.delete(id);
+    let changed = false;
+    for (const [fid, f] of room.direct) if (f.from === id) { room.direct.delete(fid); changed = true; }
+    if (changed) broadcast(room);
+  }, PEER_GRACE_MS);
+  peer.timer.unref();
+}
+
+// The peer a request comes from, if its id and key match.
+const peerOf = (room, body) => { const p = room.peers.get(String(body.peer)); return p && p.key === body.key ? p : null; };
+
+async function handleDirect(req, res, room, p) {
+  if (room.code) return send(res, 403, { error: 'Sending directly works on Same Wi-Fi only.' });
+  const body = await readJson(req, 64 * 1024).catch(() => ({}));
+  const peer = peerOf(room, body);
+  if (!peer) return send(res, 403, { error: 'Not connected. Please reload the page.' });
+
+  if (p === '/api/direct') { // list a file this device is sharing
+    const size = Number(body.size);
+    if (!Number.isInteger(size) || size <= 0) return send(res, 400, { error: 'Missing file size' });
+    if (size > MAX_DIRECT) return send(res, 413, { error: `File is larger than ${MAX_DIRECT_MB} MB` });
+    if ([...room.direct.values()].filter(f => f.from === body.peer).length >= 200) return send(res, 429, { error: 'Too many files shared directly' });
+    const name = path.basename(String(body.name || 'file').replace(/\\/g, '/')).replace(/[\x00-\x1f\x7f]/g, '').slice(0, 200) || 'file';
+    const id = 'd' + crypto.randomBytes(9).toString('base64url');
+    room.direct.set(id, { id, name, size, uploaded: Date.now(), from: body.peer });
+    broadcast(room);
+    return send(res, 200, { id });
+  }
+  if (p === '/api/direct/stop') { // stop sharing one of this device's files
+    const f = room.direct.get(String(body.id));
+    if (!f || f.from !== body.peer) return send(res, 404, { error: 'File not found' });
+    room.direct.delete(f.id);
+    broadcast(room);
+    return send(res, 200, { ok: true });
+  }
+  // p === '/api/signal': pass a connection message to another device on the same network
+  const to = room.peers.get(String(body.to));
+  if (!to || !to.res) return send(res, 404, { error: 'That device is offline.' });
+  to.res.write(`event: signal\ndata: ${JSON.stringify({ from: body.peer, data: body.data })}\n\n`);
+  return send(res, 200, { ok: true });
 }
 
 // ---------- Private rooms (anyone with the code, from any network) ----------
@@ -122,12 +189,12 @@ function stateOf(room) {
   return {
     text: room.text,
     textUpdated: room.textUpdated,
-    files: [...room.files.values()]
+    files: [...room.files.values(), ...room.direct.values()]
       .sort((a, b) => b.uploaded - a.uploaded)
-      .map(({ id, name, size, uploaded }) => ({ id, name, size, uploaded })),
+      .map(({ id, name, size, uploaded, from }) => from ? { id, name, size, uploaded, direct: true, from } : { id, name, size, uploaded }),
     used: room.bytes,
     devices: room.clients.size,
-    limits: { maxFile: MAX_FILE, maxRoom: MAX_ROOM_BYTES, maxText: MAX_TEXT, ttlHours: TTL_HOURS },
+    limits: { maxFile: MAX_FILE, maxDirect: MAX_DIRECT, maxRoom: MAX_ROOM_BYTES, maxText: MAX_TEXT, ttlHours: TTL_HOURS },
   };
 }
 
@@ -396,9 +463,10 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
       res.write('retry: 3000\n\n');
       room.clients.add(res);
+      const peerId = connectPeer(room, url, res);
       broadcast(room); // sends state to the new client and updates device count for others
       const ping = setInterval(() => res.write(': ping\n\n'), 25000);
-      req.on('close', () => { clearInterval(ping); room.clients.delete(res); broadcast(room); });
+      req.on('close', () => { clearInterval(ping); room.clients.delete(res); if (peerId) disconnectPeer(room, peerId, res); broadcast(room); });
       return;
     }
     if (req.method === 'GET' && p === '/api/state') return send(res, 200, stateOf(room));
@@ -417,6 +485,7 @@ const server = http.createServer(async (req, res) => {
       return problem ? send(res, problem[0], { error: problem[1] }) : send(res, 200, { ok: true });
     }
     if (req.method === 'POST' && p === '/api/upload') return handleUpload(req, res, room);
+    if (req.method === 'POST' && ['/api/direct', '/api/direct/stop', '/api/signal'].includes(p)) return await handleDirect(req, res, room, p);
 
     if (req.method === 'GET' && p === '/api/download-all') return handleDownloadAll(res, room);
 
@@ -449,7 +518,7 @@ async function cleanup() {
     if (changed) broadcast(room);
     // room.bytes > 0 with no files means an upload is still running — keep the room until it finishes.
     // An empty private room stays open for a while after its last use, so its code still works.
-    if (!room.files.size && !room.bytes && !room.text && !room.clients.size && !(room.code && room.touched > cutoff)) {
+    if (!room.files.size && !room.bytes && !room.text && !room.clients.size && !room.peers.size && !(room.code && room.touched > cutoff)) {
       rooms.delete(room.id);
       if (room.code) privateRooms--;
       fsp.rm(path.join(DATA_DIR, room.id), { recursive: true, force: true }).catch(() => {});

@@ -146,6 +146,18 @@
   .made-btns{display:flex;gap:8px;flex-wrap:wrap}
   .made-btns .btn{flex:1}
 
+  /* Direct sharing */
+  .tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:99px;background:var(--brand-soft);color:var(--brand-ink);font-size:12px;font-weight:700;vertical-align:2px}
+  .item .bar.dl{margin:8px 0 2px}
+  .direct-list{margin:16px 0 0;padding:12px 14px;border:1px solid var(--line2);border-radius:12px;max-height:140px;overflow:auto}
+  .direct-list li{display:flex;justify-content:space-between;gap:12px;padding:3px 0;font-size:14px}
+  .direct-list li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .direct-list li span:last-child{flex:none;color:var(--muted)}
+  .keep{display:flex;gap:12px;margin:16px 0 0;padding:12px 14px;border-radius:12px;background:var(--warn-bg);color:var(--warn);font-size:14px}
+  .keep svg{flex:none;width:20px;height:20px;margin-top:1px;color:var(--warn-ico)}
+  .keep strong{color:inherit}
+  #directDialog .made-btns{margin-top:22px}
+
   /* Files */
   .drop{display:flex;flex-direction:column;align-items:center;gap:4px;border:2px dashed var(--drop-line);border-radius:16px;background:var(--drop);padding:40px 20px 44px;cursor:pointer;text-align:center;transition:.15s}
   .drop:hover,.drop.over{border-color:var(--brand);background:var(--brand-soft)}
@@ -337,6 +349,19 @@
 </footer>
 <div id="toast"></div>
 
+<dialog id="directDialog" aria-labelledby="directTitle">
+  <form method="dialog"><button class="close" aria-label="Close">&times;</button></form>
+  <h2 id="directTitle">Send directly from this device?</h2>
+  <p class="sub" id="directText"></p>
+  <ul id="directList" class="direct-list"></ul>
+  <div class="keep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+    <span><strong>Keep this page open and your device awake</strong> until everyone has downloaded the file. If you close it, nobody else can download it.</span></div>
+  <div class="made-btns">
+    <button id="directCancel" class="btn ghost">Cancel</button>
+    <button id="directOk" class="btn primary">Share directly</button>
+  </div>
+</dialog>
+
 <dialog id="roomDialog" aria-labelledby="dlgTitle">
   <form method="dialog"><button class="close" aria-label="Close">&times;</button></form>
   <div id="dlgStart">
@@ -385,6 +410,8 @@ const roomLink = () => location.origin + '/?room=' + ROOM;
 const apiUrl = path => ROOM ? path + (path.includes('?') ? '&' : '?') + 'room=' + ROOM : path;
 // Always gives [status, data]. Status 0 means there was no usable reply.
 const getJson = (path, options) => fetch(path, options).then(r => r.json().then(d => [r.status, d], () => [0, {}]), () => [0, {}]);
+const postJson = (path, body) => getJson(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const anyDialogOpen = () => !!document.querySelector('dialog[open]');
 
 const fmt = n => { const u = ['B','KB','MB','GB']; let i = 0; while (n >= 1024 && i < 3) { n /= 1024; i++; } return (i ? n.toFixed(1) : n) + ' ' + u[i]; };
 const ago = t => { const s = (Date.now() - t) / 1000; if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + ' min ago'; return Math.floor(s / 3600) + ' h ago'; };
@@ -443,10 +470,10 @@ function render() {
   $('#ttlPill').textContent = h + 'h auto-delete';
   $('#limitsInfo').textContent = `Up to ${fmt(L.maxFile)} per file · ${fmt(L.maxRoom)} total`;
 
-  const n = state.files.length;
+  const n = state.files.length, stored = state.files.filter(f => !f.direct).length;
   $('#fileCount').textContent = n || '';
   $('#downloadAll').href = apiUrl('/api/download-all');
-  $('#downloadAll').style.display = n > 1 ? '' : 'none'; // one file already has its own button
+  $('#downloadAll').style.display = stored > 1 ? '' : 'none'; // one file already has its own button; direct files aren't in the ZIP
   $('#readyCount').textContent = n ? `${n} item${n === 1 ? '' : 's'} ready` : '';
   $('#empty').style.display = n || active || queue.length ? 'none' : '';
   const used = state.used || 0, pct = L.maxRoom ? used / L.maxRoom * 100 : 0;
@@ -459,6 +486,7 @@ function render() {
   for (const f of state.files) {
     const ext = (f.name.includes('.') ? f.name.split('.').pop() : 'file').slice(0, 4);
     const li = document.createElement('li'); li.className = 'item';
+    if (f.direct) { li.append(...directRow(f, ext).childNodes); li.dataset.fid = f.id; ul.append(li); continue; }
     li.innerHTML = `<div class="ico t-${typeOf(ext)}"></div><div class="meta"><div class="name"></div><div class="muted"></div></div>
       <div class="acts"><a class="btn primary" download aria-label="Download">${ICON_DL}<span class="lbl">Download</span></a><button class="btn ghost" aria-label="Delete">${ICON_DEL.replace('<svg', '<svg class="m-only"')}<span class="lbl">Delete</span></button></div>`;
     li.querySelector('.ico').textContent = ext;
@@ -486,7 +514,8 @@ function setStatus(on, devices) {
 let es = null;
 function connect() {
   if (es) es.close();
-  const source = es = new EventSource(apiUrl('/api/events'));
+  const source = es = new EventSource(ROOM ? apiUrl('/api/events') : `/api/events?peer=${me.id}&key=${me.key}`);
+  source.addEventListener('signal', e => { if (source === es) onSignal(JSON.parse(e.data)); });
   source.onmessage = e => { if (source === es) { state = JSON.parse(e.data); render(); setStatus(true, state.devices); } };
   source.onerror = async () => {
     if (source !== es) return;
@@ -522,6 +551,8 @@ function showRoom() {
 function switchRoom(code, force = false) {
   if (!force && (active || queue.length)) { toast('Please wait for your uploads to finish first.'); return false; }
   if (!force && dirty && ta.value && !confirm('Leave without saving the text you typed?')) return false;
+  if (!force && (myFiles.size || receiving.size) && !confirm('Files being sent directly will stop. Continue?')) return false;
+  stopAllDirect();
   ROOM = code;
   history.replaceState(null, '', code ? '/?room=' + code : '/');
   dirty = false; savedText = ''; ta.value = '';
@@ -538,10 +569,10 @@ function openRoomWindow() {
   $('#codeInput').value = ''; joinError('');
   dialog.showModal();
 }
-dialog.addEventListener('click', e => { // clicking outside the window closes it
-  if (e.target !== dialog) return; // a button inside it (also when pressed with the keyboard)
-  const r = dialog.getBoundingClientRect();
-  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { // clicking outside a window closes it
+  if (e.target !== d) return; // a button inside it (also when pressed with the keyboard)
+  const r = d.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
 });
 $('#roomBtn').onclick = () => {
   if (!ROOM) return openRoomWindow();
@@ -575,9 +606,6 @@ if (navigator.share) {
 }
 $('#doneBtn').onclick = () => dialog.close();
 
-showRoom();
-connect();
-setInterval(render, 30000); // refresh "x min ago" labels
 
 // ---------- Text ----------
 ta.addEventListener('input', () => { dirty = ta.value !== state.text; renderTextMeta(); });
@@ -593,15 +621,19 @@ $('#copyText').onclick = async () => {
   catch { ta.select(); document.execCommand('copy'); }
   toast('Copied');
 };
-document.addEventListener('keydown', e => { if (dialog.open) return; if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveText(ta.value); } });
+document.addEventListener('keydown', e => { if (anyDialogOpen()) return; if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveText(ta.value); } });
 
 // ---------- Files ----------
 function handle(list) {
-  const L = state.limits;
+  const L = state.limits, maxDirect = L.maxDirect || 2048 * 1048576, direct = [];
+  let space = L.maxRoom - (state.used || 0);
   for (const f of [...list]) {
-    if (f.size > L.maxFile) batch.failed.push({ name: f.name, why: `over ${fmt(L.maxFile)}` });
-    else upload(f);
+    const tooBig = f.size > L.maxFile || f.size > space; // won't fit on the server
+    if (tooBig && !ROOM && DIRECT && f.size <= maxDirect) direct.push(f);
+    else if (f.size > L.maxFile) batch.failed.push({ name: f.name, why: `over ${fmt(ROOM || !DIRECT ? L.maxFile : maxDirect)}` });
+    else { space -= f.size; upload(f); }
   }
+  if (direct.length) askDirect(direct);
   pump();
 }
 
@@ -685,6 +717,210 @@ function upload(f) {
   queue.push(start);
 }
 
+// ---------- Direct sharing (Same Wi-Fi only) ----------
+// Files too big for the server stay on the sender's device and go straight to whoever downloads them
+// (WebRTC). The server only lists them and passes the short messages the two browsers need to connect.
+const DIRECT = 'RTCPeerConnection' in window;
+const rid = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
+const me = { id: rid(12), key: rid(24) };   // this page; the key proves it's us
+const myFiles = new Map();                  // file id -> File, for files this device is sharing directly
+const sending = new Map();                  // file id -> how many devices are downloading it from us
+const receiving = new Map();                // file id -> { text, pct, cancel } for downloads in progress
+const conns = new Map();                    // connection id -> { pc, pending ice candidates }
+const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+const READ = 4 * 1024 * 1024;              // read the file in 4 MB blocks
+const signal = (to, data) => postJson('/api/signal', { peer: me.id, key: me.key, to, data });
+
+// The pop-up shown before sending directly
+let directQueue = [];
+function askDirect(files) {
+  directQueue = files;
+  const total = files.reduce((t, f) => t + f.size, 0), L = state.limits;
+  $('#directText').textContent = (files.length === 1 ? `This file is` : `These ${files.length} files (${fmt(total)}) are`) +
+    ` too big to store online (the limit is ${fmt(L.maxFile)} per file and ${fmt(L.maxRoom)} in total), so ${files.length === 1 ? 'it stays' : 'they stay'} on this device. ` +
+    `Others on your Wi-Fi download ${files.length === 1 ? 'it' : 'them'} straight from you.`;
+  $('#directList').replaceChildren(...files.map(f => { const li = document.createElement('li'); li.append(Object.assign(document.createElement('span'), { textContent: f.name }), Object.assign(document.createElement('span'), { textContent: fmt(f.size) })); return li; }));
+  $('#directDialog').showModal();
+  $('#directOk').focus();
+}
+$('#directCancel').onclick = () => $('#directDialog').close();
+$('#directOk').onclick = async () => {
+  const files = directQueue; directQueue = [];
+  $('#directDialog').close();
+  let ok = 0, why = '';
+  for (const f of files) {
+    const [status, data] = await postJson('/api/direct', { peer: me.id, key: me.key, name: f.name, size: f.size });
+    if (status === 200) { myFiles.set(data.id, f); ok++; } else why = data.error || 'Not connected. Please try again.';
+  }
+  keepAwake();
+  render();
+  if (ok) toast(`Sharing ${ok === 1 ? `"${files[0].name}"` : ok + ' files'} directly. Keep this page open.`, 5000);
+  if (why) toast(why, 6000);
+};
+
+// A list row for a file sent directly
+function directRow(f, ext) {
+  const box = document.createElement('div'), mine = myFiles.has(f.id), r = receiving.get(f.id);
+  box.innerHTML = `<div class="ico t-${typeOf(ext)}"></div><div class="meta"><div class="name"></div>${r ? '<div class="bar dl"><i></i></div>' : ''}<div class="muted"></div></div>
+    <div class="acts"><button class="btn ${mine || r ? 'ghost' : 'primary'}"></button></div>`;
+  box.querySelector('.ico').textContent = ext;
+  const name = box.querySelector('.name'); name.textContent = f.name; name.title = f.name;
+  name.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: 'Direct' }));
+  const info = box.querySelector('.muted'), b = box.querySelector('button');
+  if (mine) {
+    const n = sending.get(f.id) || 0;
+    info.textContent = `${fmt(f.size)} · ${n ? `Sending to ${n} device${n === 1 ? '' : 's'}…` : 'Shared from this device. Keep this page open.'}`;
+    b.textContent = 'Stop sharing';
+    b.onclick = () => stopSharing(f.id);
+  } else if (r) {
+    box.querySelector('.bar i').style.width = r.pct + '%';
+    info.textContent = r.text;
+    b.textContent = 'Cancel';
+    b.onclick = () => r.cancel('cancelled');
+  } else {
+    info.textContent = `${fmt(f.size)} · From another device, while it's online`;
+    b.innerHTML = `${ICON_DL}<span class="lbl">Download</span>`;
+    b.setAttribute('aria-label', 'Download');
+    b.onclick = () => receive(f);
+  }
+  return box;
+}
+function updateRow(fid) { // refresh one row without redrawing the whole list
+  const li = $('#files').querySelector(`[data-fid="${fid}"]`), f = state.files.find(x => x.id === fid);
+  if (li && f) li.replaceChildren(...directRow(f, (f.name.includes('.') ? f.name.split('.').pop() : 'file').slice(0, 4)).childNodes);
+}
+
+async function stopSharing(fid) {
+  myFiles.delete(fid);
+  for (const [cid, c] of conns) if (c.fid === fid && c.sender) { c.pc.close(); conns.delete(cid); }
+  sending.delete(fid);
+  await postJson('/api/direct/stop', { peer: me.id, key: me.key, id: fid });
+  keepAwake();
+}
+function stopAllDirect() {
+  for (const fid of [...myFiles.keys()]) stopSharing(fid);
+  for (const r of [...receiving.values()]) r.cancel('cancelled');
+}
+
+// Keep the screen on while this device is sharing directly (where browsers allow it)
+let wakeLock = null;
+async function keepAwake() {
+  if (myFiles.size && !wakeLock && document.visibilityState === 'visible' && navigator.wakeLock) {
+    try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.onrelease = () => { wakeLock = null; }; } catch {}
+  } else if (!myFiles.size && wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+document.addEventListener('visibilitychange', keepAwake);
+addEventListener('beforeunload', e => { if (myFiles.size || receiving.size) { e.preventDefault(); e.returnValue = ''; } });
+
+// Connection messages between the two browsers
+function conn(cid) { if (!conns.has(cid)) conns.set(cid, { pending: [] }); return conns.get(cid); }
+async function addIce(c, cand) { if (c.pc && c.pc.remoteDescription) await c.pc.addIceCandidate(cand).catch(() => {}); else c.pending.push(cand); }
+async function remoteReady(c) { for (const cand of c.pending.splice(0)) await c.pc.addIceCandidate(cand).catch(() => {}); }
+async function onSignal({ from, data }) {
+  if (!data || typeof data.cid !== 'string') return;
+  const c = conn(data.cid);
+  if (data.type === 'offer') return sendTo(from, data, c);
+  if (data.type === 'answer' && c.pc) { await c.pc.setRemoteDescription(data.sdp).catch(() => {}); return remoteReady(c); }
+  if (data.type === 'ice') return addIce(c, data.c);
+}
+
+// Sender: someone asked for one of our files
+async function sendTo(from, data, c) {
+  const file = myFiles.get(data.fid);
+  const pc = c.pc = new RTCPeerConnection(ICE);
+  Object.assign(c, { sender: true, fid: data.fid });
+  pc.onicecandidate = e => { if (e.candidate) signal(from, { type: 'ice', cid: data.cid, c: e.candidate.toJSON() }); };
+  pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) conns.delete(data.cid); };
+  pc.ondatachannel = ({ channel: ch }) => {
+    ch.binaryType = 'arraybuffer';
+    ch.onopen = async () => {
+      if (!file) { ch.send(JSON.stringify({ error: 'This file is no longer being shared.' })); return; }
+      sending.set(data.fid, (sending.get(data.fid) || 0) + 1); updateRow(data.fid);
+      try {
+        // Send 64 KB pieces (every browser accepts these), and wait whenever the receiver falls behind
+        const piece = 64 * 1024;
+        ch.bufferedAmountLowThreshold = 1024 * 1024;
+        for (let at = 0; at < file.size && ch.readyState === 'open'; at += READ) {
+          const block = await file.slice(at, at + READ).arrayBuffer();
+          for (let i = 0; i < block.byteLength && ch.readyState === 'open'; i += piece) {
+            // Chrome closes the connection if more than 16 MB waits to be sent, so pause well before that
+            if (ch.bufferedAmount > 4 * 1024 * 1024) await new Promise(r => { ch.onbufferedamountlow = r; });
+            if (ch.readyState === 'open') ch.send(block.slice(i, i + piece));
+          }
+        }
+      } catch {}
+      // the receiver closes the connection once it has everything
+    };
+    ch.onclose = () => { if (sending.has(data.fid)) { sending.set(data.fid, Math.max(0, sending.get(data.fid) - 1)); updateRow(data.fid); } pc.close(); conns.delete(data.cid); };
+  };
+  await pc.setRemoteDescription(data.sdp);
+  await remoteReady(c);
+  await pc.setLocalDescription(await pc.createAnswer());
+  signal(from, { type: 'answer', cid: data.cid, sdp: pc.localDescription });
+}
+
+// Receiver: download a file straight from the device sharing it
+async function receive(f) {
+  if (receiving.has(f.id)) return;
+  // Chrome and Edge on computers can write straight to disk, so even very large files don't fill up memory.
+  // This has to be asked first, while the click still counts as the person's own action.
+  let writer = null;
+  if (window.showSaveFilePicker) {
+    try { writer = (await (await showSaveFilePicker({ suggestedName: f.name })).createWritable()).getWriter(); }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const pieces = [], cid = rid(12), started = Date.now();
+  let got = 0, done = false, shown = 0;
+  const pc = new RTCPeerConnection(ICE), c = conn(cid);
+  Object.assign(c, { pc, fid: f.id });
+  const r = { pct: 0, text: `${fmt(f.size)} · Connecting to the sending device…` };
+  receiving.set(f.id, r); updateRow(f.id);
+  const finish = why => {
+    if (done) return; done = true;
+    clearTimeout(timer); pc.close(); conns.delete(cid); receiving.delete(f.id); updateRow(f.id);
+    if (why) { writer?.abort().catch(() => {}); if (why !== 'cancelled') toast(`"${f.name}": ${why}`, 7000); }
+  };
+  r.cancel = finish;
+  const timer = setTimeout(() => finish('Couldn\'t connect to the sending device. Your Wi-Fi may block connections between devices.'), 25000);
+  const ch = pc.createDataChannel('file', { ordered: true });
+  ch.binaryType = 'arraybuffer';
+  ch.onopen = () => { clearTimeout(timer); r.text = `${fmt(f.size)} · Starting…`; updateRow(f.id); };
+  ch.onmessage = async e => {
+    if (done) return;
+    if (typeof e.data === 'string') { try { return finish(JSON.parse(e.data).error || 'Download failed'); } catch { return; } }
+    got += e.data.byteLength;
+    if (writer) writer.write(new Uint8Array(e.data)).catch(() => finish('Couldn\'t save the file.')); else pieces.push(e.data);
+    if (Date.now() - shown > 250 || got >= f.size) {
+      shown = Date.now();
+      const speed = got / Math.max(0.5, (Date.now() - started) / 1000);
+      r.pct = got / f.size * 100;
+      r.text = `${fmt(got)} of ${fmt(f.size)} · ${Math.round(r.pct)}% · ${fmt(speed)}/s`;
+      const li = $('#files').querySelector(`[data-fid="${f.id}"]`);
+      if (li?.querySelector('.bar i')) { li.querySelector('.bar i').style.width = r.pct + '%'; li.querySelector('.muted').textContent = r.text; }
+    }
+    if (got >= f.size) {
+      if (got > f.size) return finish('The file arrived damaged. Please try again.');
+      done = true; clearTimeout(timer);
+      if (writer) await writer.close().catch(() => {}); else saveFile(new Blob(pieces), f.name);
+      pc.close(); conns.delete(cid); receiving.delete(f.id); updateRow(f.id);
+      toast(`Downloaded "${f.name}"`);
+    }
+  };
+  ch.onclose = () => { if (!done) finish('The sending device stopped sharing or went offline.'); };
+  pc.onicecandidate = e => { if (e.candidate) signal(f.from, { type: 'ice', cid, c: e.candidate.toJSON() }); };
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') finish('The connection to the sending device was lost.'); };
+  await pc.setLocalDescription(await pc.createOffer());
+  const [status] = await signal(f.from, { type: 'offer', cid, fid: f.id, sdp: pc.localDescription });
+  if (status !== 200) finish('The sending device is offline.');
+}
+
+// Saves a finished download (used when the browser can't write straight to disk)
+function saveFile(blob, name) {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
 $('#picker').onchange = e => { handle(e.target.files); e.target.value = ''; };
 const drop = $('#drop');
 ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
@@ -694,7 +930,12 @@ drop.addEventListener('drop', e => handle(e.dataTransfer.files));
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); if (!drop.contains(e.target)) { document.querySelector('[data-tab=files]').click(); handle(e.dataTransfer.files); } });
 // Paste files (e.g. screenshots) with Ctrl+V when not typing in the text box
-document.addEventListener('paste', e => { if (dialog.open) return; if (e.target !== ta && e.clipboardData.files.length) handle(e.clipboardData.files); });
+document.addEventListener('paste', e => { if (anyDialogOpen()) return; if (e.target !== ta && e.clipboardData.files.length) handle(e.clipboardData.files); });
+
+// Start: everything above is set up, so connect to the server now
+showRoom();
+connect();
+setInterval(render, 30000); // refresh "x min ago" labels
 </script>
 </body>
 </html>
