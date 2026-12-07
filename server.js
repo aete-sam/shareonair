@@ -27,7 +27,6 @@ const MAX_ROOM_BYTES = MAX_ROOM_MB * 1024 * 1024;
 const MAX_TOTAL_BYTES = MAX_TOTAL_MB * 1024 * 1024;
 const TTL_MS = TTL_HOURS * 3600 * 1000;
 const DATA_DIR = path.join(__dirname, 'data');
-const INDEX_HTML = path.join(__dirname, 'public', 'index.html');
 const ASSETS_DIR = path.join(__dirname, 'public', 'assets');
 
 // ---------- Network detection ----------
@@ -412,6 +411,9 @@ async function deleteFile(room, id) {
   return true;
 }
 
+// The site's pages. The Private room page is the sharing page in room mode.
+const PAGES = new Map([['/', 'index.html'], ['/index.html', 'index.html'], ['/private', 'index.html'], ['/about', 'about.html'], ['/contact', 'contact.html']]);
+
 // Sends a small text file from public/.
 async function sendFile(res, code, name, type) {
   const body = await fsp.readFile(path.join(__dirname, 'public', name));
@@ -427,17 +429,22 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
 
-    if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-      return fs.createReadStream(INDEX_HTML).pipe(res);
+    if (req.method === 'GET' && p === '/' && url.searchParams.has('room')) { // old private room links
+      res.writeHead(302, { Location: '/private?room=' + encodeURIComponent(url.searchParams.get('room')) });
+      return res.end();
     }
+    const page = PAGES.get(p);
+    if (req.method === 'GET' && page) return await sendFile(res, 200, page, 'text/html; charset=utf-8');
     if (req.method === 'GET' && p === '/health') return send(res, 200, { ok: true });
-    const asset = p.match(/^\/assets\/([\w-]+\.png)$/);
+    const asset = p.match(/^\/assets\/([\w-]+\.(png|css|js))$/);
     if (req.method === 'GET' && asset) {
       const file = path.join(ASSETS_DIR, asset[1]);
+      const type = { png: 'image/png', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8' }[asset[2]];
+      // Images rarely change; styles and scripts are checked every time, so updates show straight away
+      const cache = asset[2] === 'png' ? 'public, max-age=86400' : 'no-cache';
       return fs.stat(file, (err, st) => {
         if (err || !st.isFile()) return send(res, 404, { error: 'Not found' });
-        res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': st.size, 'Cache-Control': 'public, max-age=86400' });
+        res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': cache });
         fs.createReadStream(file).pipe(res);
       });
     }
