@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contact · ShareOnAir</title>
+<meta name="description" content="Get in touch with ShareOnAir: questions, problems, misuse reports and feedback.">
+<link rel="icon" type="image/png" href="/assets/favicon.png">
+<link rel="apple-touch-icon" href="/assets/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+  // Apply saved theme before first paint (no flash)
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('theme'); } catch (e) {}
+    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<div class="topbar">
+  <header>
+    <a class="brand" href="/">
+      <img class="logo logo-light" src="/assets/logo.png" alt="" width="52" height="52">
+      <img class="logo logo-dark" src="/assets/logo-dark.png" alt="" width="52" height="52">
+      <div>Share<span>OnAir</span></div>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/">Home</a>
+      <a href="/private">Private room</a>
+      <a href="/about">About</a>
+      <a href="/contact" aria-current="page">Contact</a>
+      <button class="nav-theme theme-toggle" type="button"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span class="to-dark">Dark mode</span><span class="to-light">Light mode</span></button>
+    </nav>
+    <div class="pills">
+      <button id="themeBtn" class="theme theme-toggle" title="Toggle light / dark mode" aria-label="Toggle light / dark mode">
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+      <button id="menuBtn" class="theme menu-btn" type="button" aria-label="Menu" aria-expanded="false">
+        <svg class="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg class="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+  </header>
+</div>
+
+<main class="page">
+  <h1>Contact</h1>
+  <p class="lead">Have a question, an idea or a problem with ShareOnAir? Get in touch.</p>
+
+  <!-- Default details. Replace the email address (both places on the next line) with your real one. -->
+  <div class="contact"><span class="badge" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span><div><h2>Email</h2><p><a href="mailto:aetesamasfarullah18@gmail.com">aetesamasfarullah18@gmail.com</a></p></div></div>
+
+  <h2>What to write about</h2>
+  <div class="cards">
+    <div><span class="badge" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg></span><h3>Report a problem</h3><p>Tell us what you were doing, which device and browser you used, and what went wrong. A screenshot helps.</p></div>
+    <div><span class="badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></span><h3>Report misuse</h3><p>If something is being shared that shouldn't be, email us with as much detail as you can, including the room code if it was in a private room.</p></div>
+    <div><span class="badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></span><h3>Ideas and feedback</h3><p>Missing a feature, or have a suggestion? Let us know what would make ShareOnAir better for you.</p></div>
+  </div>
+</main>
+<script src="/assets/site.js"></script>
+</body>
+</html>

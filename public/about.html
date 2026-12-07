@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>About · ShareOnAir</title>
+<meta name="description" content="What ShareOnAir is, how it works, and how it handles your files.">
+<link rel="icon" type="image/png" href="/assets/favicon.png">
+<link rel="apple-touch-icon" href="/assets/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+  // Apply saved theme before first paint (no flash)
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('theme'); } catch (e) {}
+    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<div class="topbar">
+  <header>
+    <a class="brand" href="/">
+      <img class="logo logo-light" src="/assets/logo.png" alt="" width="52" height="52">
+      <img class="logo logo-dark" src="/assets/logo-dark.png" alt="" width="52" height="52">
+      <div>Share<span>OnAir</span></div>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/">Home</a>
+      <a href="/private">Private room</a>
+      <a href="/about" aria-current="page">About</a>
+      <a href="/contact">Contact</a>
+      <button class="nav-theme theme-toggle" type="button"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span class="to-dark">Dark mode</span><span class="to-light">Light mode</span></button>
+    </nav>
+    <div class="pills">
+      <button id="themeBtn" class="theme theme-toggle" title="Toggle light / dark mode" aria-label="Toggle light / dark mode">
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+      <button id="menuBtn" class="theme menu-btn" type="button" aria-label="Menu" aria-expanded="false">
+        <svg class="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg class="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+  </header>
+</div>
+
+<main class="page">
+  <h1>About ShareOnAir</h1>
+  <p class="lead">ShareOnAir is a free, simple way to move files and text between devices. It works in any modern web browser, with nothing to install and no account to create.</p>
+
+  <h2>Three ways to share</h2>
+  <div class="cards">
+    <div><span class="badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0"/><path d="M5.5 12.5a10 10 0 0 1 13 0"/><path d="M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r=".6" fill="currentColor"/></svg></span><h3>Nearby devices</h3><p>Open ShareOnAir on devices that use the same internet connection, like your home Wi-Fi. They share one space automatically, with no codes.</p></div>
+    <div><span class="badge" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><h3>Private rooms</h3><p>Create a room and send its code or link to anyone, on any network. Only people with the code can see what's inside.</p></div>
+    <div><span class="badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></span><h3>Big files, sent directly</h3><p>Files too big to store online go straight from your device to theirs over your Wi-Fi, up to 2 GB each.</p></div>
+  </div>
+
+  <h2>Your files and privacy</h2>
+  <ul class="points">
+    <li>Everything you share is deleted automatically about 1 hour after it's shared. You can delete it sooner.</li>
+    <li>On the home page, anyone using the same internet connection can see what you share. On public, work or school Wi-Fi, that can include people you don't know. For anything private, use a <a href="/private">private room</a>.</li>
+    <li>Files stored online travel over an encrypted connection (HTTPS), but they aren't end-to-end encrypted. Files sent directly are encrypted between the two devices and never stored online.</li>
+    <li>Please don't share passwords, ID documents or other sensitive files.</li>
+  </ul>
+
+  <h2>Limits</h2>
+  <ul class="points">
+    <li>Files stored online: up to 50 MB each, and 200 MB in total for each network or private room.</li>
+    <li>Files sent directly: up to 2 GB each, while the sender keeps the page open.</li>
+    <li>Shared text: up to 100,000 characters.</li>
+  </ul>
+
+  <!-- Default text. Replace it with your own details. -->
+  <h2>Who runs ShareOnAir</h2>
+  <p>More about the people behind ShareOnAir is coming soon. Until then, you can <a href="/contact">get in touch</a>.</p>
+
+  <div class="cta">
+    <a class="btn primary" href="/">Start sharing</a>
+    <a class="btn ghost" href="/private">Create a private room</a>
+  </div>
+</main>
+<script src="/assets/site.js"></script>
+</body>
+</html>
