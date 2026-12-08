@@ -11,8 +11,8 @@ const { pipeline } = require('stream/promises');
 
 // ---------- Config (override with environment variables) ----------
 const PORT = Number(process.env.PORT) || 3000;
-const MAX_FILE_MB = Number(process.env.MAX_FILE_MB) || 50;          // per file
-const MAX_ROOM_MB = Number(process.env.MAX_ROOM_MB) || 200;         // total storage per network
+const MAX_ROOM_MB = Number(process.env.MAX_ROOM_MB) || 200;         // total storage per network or private room
+const MAX_FILE_MB = Number(process.env.MAX_FILE_MB) || MAX_ROOM_MB; // per file: by default, any size that fits in the space above
 const MAX_TOTAL_MB = Number(process.env.MAX_TOTAL_MB) || 2048;      // total storage for the whole server (all networks)
 const MAX_UPLOADS_TOTAL = Number(process.env.MAX_UPLOADS_TOTAL) || 20; // simultaneous uploads for the whole server
 const TTL_HOURS = Number(process.env.TTL_HOURS) || 1;               // auto-delete after
@@ -243,7 +243,7 @@ function contentDisposition(name) {
 function uploadProblem(room, len) {
   if (!Number.isFinite(len) || len < 0) return [411, 'Missing file size'];
   if (len > MAX_FILE) return [413, `File is larger than ${MAX_FILE_MB} MB`];
-  if (room.bytes + len > MAX_ROOM_BYTES) return [507, `Network storage is full (${MAX_ROOM_MB} MB). Delete some files first.`];
+  if (room.bytes + len > MAX_ROOM_BYTES) return [507, `${room.code ? 'This room' : 'Network'} storage is full (${MAX_ROOM_MB} MB). Delete some files first.`];
   if (totalBytes + len > MAX_TOTAL_BYTES) return [507, 'The server is full right now. Please try again in a little while.'];
   if (totalUploads >= MAX_UPLOADS_TOTAL) return [503, 'The server is busy. Please try again in a moment.'];
   return null;

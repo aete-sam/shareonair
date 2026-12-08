@@ -4,7 +4,7 @@ Share text and files with every device on the same Wi-Fi / Ethernet network.
 No codes, no links, no accounts: open the site, then upload or download.
 
 - Text sharing: Save, Copy, Clear, with live updates on every device
-- Files: up to **50 MB each**, **200 MB per network**, any number of files, with drag-and-drop, paste and progress bars
+- Files: **200 MB per network or room** (one file can use all of it), any number of files, with drag-and-drop, paste and progress bars
 - **Download all** button: every shared file in one ZIP
 - **Direct sharing** for big files on Same Wi-Fi: files too big for the server go straight from the sender's device (up to 2 GB)
 - **Private rooms** (`/private`): share with anyone, on any network, using a 6-character code or a link (`/private?room=CODE`)
@@ -62,13 +62,13 @@ Start command: `node server.js`. Done.
 Railway, Fly.io, Koyeb or any VPS work the same way.
 
 If you put **Nginx** in front, add `client_max_body_size 60m;` and `proxy_buffering off;`.
-On **Cloudflare**, the free plan allows 100 MB uploads, so 50 MB is fine.
+On **Cloudflare**, the Free and Pro plans block uploads over 100 MB. Render isn't limited that way: a 150 MB upload went through fine.
 
 ## Settings (environment variables)
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | 3000 | Port to listen on |
-| `MAX_FILE_MB` | 50 | Max size per file |
+| `MAX_FILE_MB` | same as `MAX_ROOM_MB` | Max size per file. By default a file can use all of the network's or room's space |
 | `MAX_ROOM_MB` | 200 | Total storage per network |
 | `MAX_TOTAL_MB` | 2048 | Total storage for the whole server, across all networks. Keep it below your host's free disk space |
 | `MAX_UPLOADS_TOTAL` | 20 | Simultaneous uploads for the whole server. Extra uploads wait and retry automatically |

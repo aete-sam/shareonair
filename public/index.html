@@ -287,7 +287,7 @@
       <input type="file" id="picker" multiple hidden>
       <span class="bubble"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.5A3.75 3.75 0 0 1 17.5 18"/><path d="M12 12v8M9 15l3-3 3 3"/></svg></span>
       <strong>Drop files here or tap to choose</strong>
-      <span class="muted" id="limitsInfo">Up to 50 MB per file · 200 MB total</span>
+      <span class="muted" id="limitsInfo">Up to 200 MB in total</span>
     </label>
     <div class="list-head">
       <h2>Shared Files</h2>
@@ -345,7 +345,7 @@ const queue = [];         // start functions of files waiting to upload
 let active = 0;           // uploads running now
 let batch = { ok: [], failed: [] }; // results since the queue was last empty
 const ta = $('#text');
-let state = { text: '', files: [], used: 0, limits: { maxFile: 50 * 1048576, maxRoom: 200 * 1048576, ttlHours: 1 } };
+let state = { text: '', files: [], used: 0, limits: { maxFile: 200 * 1048576, maxRoom: 200 * 1048576, ttlHours: 1 } };
 let dirty = false, savedText = '';
 
 // ---------- Rooms ----------
@@ -405,7 +405,7 @@ function render() {
 
   const h = L.ttlHours;
   $('#ttl').textContent = h + (h === 1 ? ' hour' : ' hours');
-  $('#limitsInfo').textContent = `Up to ${fmt(L.maxFile)} per file · ${fmt(L.maxRoom)} total`;
+  $('#limitsInfo').textContent = L.maxFile < L.maxRoom ? `Up to ${fmt(L.maxFile)} per file · ${fmt(L.maxRoom)} total` : `Up to ${fmt(L.maxRoom)} in total`;
 
   const n = state.files.length, stored = state.files.filter(f => !f.direct).length;
   $('#fileCount').textContent = n || '';
@@ -666,9 +666,10 @@ const signal = (to, data) => postJson('/api/signal', { peer: me.id, key: me.key,
 let directQueue = [];
 function askDirect(files) {
   directQueue = files;
-  const total = files.reduce((t, f) => t + f.size, 0), L = state.limits;
+  const total = files.reduce((t, f) => t + f.size, 0), L = state.limits, left = Math.max(0, L.maxRoom - (state.used || 0));
+  const why = files.some(f => f.size > L.maxFile) ? `the limit is ${fmt(L.maxFile)} per file` : `there's ${fmt(left)} of space left, out of ${fmt(L.maxRoom)}`;
   $('#directText').textContent = (files.length === 1 ? `This file is` : `These ${files.length} files (${fmt(total)}) are`) +
-    ` too big to store online (the limit is ${fmt(L.maxFile)} per file and ${fmt(L.maxRoom)} in total), so ${files.length === 1 ? 'it stays' : 'they stay'} on this device. ` +
+    ` too big to store online (${why}), so ${files.length === 1 ? 'it stays' : 'they stay'} on this device. ` +
     `Others on your Wi-Fi download ${files.length === 1 ? 'it' : 'them'} straight from you.`;
   $('#directList').replaceChildren(...files.map(f => { const li = document.createElement('li'); li.append(Object.assign(document.createElement('span'), { textContent: f.name }), Object.assign(document.createElement('span'), { textContent: fmt(f.size) })); return li; }));
   $('#directDialog').showModal();
