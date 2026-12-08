@@ -95,6 +95,18 @@
   .made-btns{display:flex;gap:8px;flex-wrap:wrap}
   .made-btns .btn{flex:1}
 
+  /* Yes / no window (used instead of the browser's own pop-ups) */
+  #askDialog{width:min(420px,calc(100vw - 32px));text-align:center}
+  #askDialog h2{margin-top:14px;padding-right:0}
+  #askText{overflow-wrap:anywhere}
+  .ask-ico{display:inline-grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--brand-soft);color:var(--brand)}
+  :root[data-theme="dark"] .ask-ico{color:#8da2ff}
+  #askDialog.danger .ask-ico{background:var(--bad-bg);color:var(--bad)}
+  .ask-ico svg{width:24px;height:24px}
+  #askDialog .made-btns{margin-top:22px}
+  .btn.danger{background:#dc2626;color:#fff;border:1px solid #dc2626}
+  .btn.danger:hover{background:#b91c1c;border-color:#b91c1c}
+
   /* Direct sharing */
   .tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:99px;background:var(--brand-soft);color:var(--brand-ink);font-size:12px;font-weight:700;vertical-align:2px}
   .item .bar.dl{margin:8px 0 2px}
@@ -311,6 +323,16 @@
 </footer>
 <div id="toast"></div>
 
+<dialog id="askDialog" aria-labelledby="askTitle" aria-describedby="askText">
+  <span id="askIco" class="ask-ico" aria-hidden="true"></span>
+  <h2 id="askTitle"></h2>
+  <p class="sub" id="askText"></p>
+  <div class="made-btns">
+    <button id="askNo" class="btn ghost">Cancel</button>
+    <button id="askYes" class="btn primary">OK</button>
+  </div>
+</dialog>
+
 <dialog id="directDialog" aria-labelledby="directTitle">
   <form method="dialog"><button class="close" aria-label="Close">&times;</button></form>
   <h2 id="directTitle">Send directly from this device?</h2>
@@ -372,6 +394,31 @@ async function copyText(text, done) {
   catch { const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
   toast(done);
 }
+// Our own yes / no window, instead of the browser's. Gives true if they choose the action.
+// For actions that can't be undone (danger), Cancel is selected first, so pressing Enter is safe.
+const ASK_ICONS = {
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
+};
+function ask({ title, text, yes = 'OK', no = 'Cancel', danger = false, icon = 'warn' }) {
+  const d = $('#askDialog');
+  if (d.open) return Promise.resolve(false);
+  $('#askTitle').textContent = title;
+  $('#askText').textContent = text;
+  $('#askIco').innerHTML = ASK_ICONS[icon];
+  $('#askYes').textContent = yes;
+  $('#askNo').textContent = no;
+  $('#askYes').className = 'btn ' + (danger ? 'danger' : 'primary');
+  d.classList.toggle('danger', danger);
+  return new Promise(resolve => {
+    let answer = false;
+    $('#askYes').onclick = () => { answer = true; d.close(); };
+    $('#askNo').onclick = () => d.close();
+    d.addEventListener('close', () => resolve(answer), { once: true }); // also Escape or clicking outside
+    d.showModal();
+    (danger ? $('#askNo') : $('#askYes')).focus();
+  });
+}
 const toast = (m, ms = 2600) => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); };
 
 const ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>';
@@ -432,7 +479,7 @@ function render() {
     li.querySelector('.muted').textContent = `${fmt(f.size)} · ${ago(f.uploaded)}`;
     const a = li.querySelector('a'); a.href = apiUrl('/api/files/' + f.id); a.setAttribute('download', f.name);
     li.querySelector('button').onclick = async () => {
-      if (!confirm(`Delete "${f.name}" for everyone ${here()}?`)) return;
+      if (!await ask({ title: 'Delete this file?', text: `"${f.name}" will be deleted for everyone ${here()}. This can't be undone.`, yes: 'Delete', danger: true, icon: 'trash' })) return;
       const r = await fetch(apiUrl('/api/files/' + f.id), { method: 'DELETE' });
       if (!r.ok) toast('Could not delete');
     };
@@ -484,10 +531,10 @@ function showRoom() {
 }
 
 // Private room page: moves into a room, or out of it ('' = back to create / join). Returns false if it can't right now.
-function switchRoom(code, force = false) {
+async function switchRoom(code, force = false) {
   if (!force && (active || queue.length)) { toast('Please wait for your uploads to finish first.'); return false; }
-  if (!force && dirty && ta.value && !confirm('Leave without saving the text you typed?')) return false;
-  if (!force && (myFiles.size || receiving.size) && !confirm('Files being sent directly will stop. Continue?')) return false;
+  if (!force && dirty && ta.value && !await ask({ title: 'Leave without saving?', text: 'The text you typed hasn\'t been saved, so it will be lost.', yes: 'Leave anyway', danger: true })) return false;
+  if (!force && (myFiles.size || receiving.size) && !await ask({ title: 'Stop sending directly?', text: 'Files being sent directly from this device will stop.', yes: 'Stop and continue', danger: true })) return false;
   stopAllDirect();
   ROOM = code;
   history.replaceState(null, '', code ? '/private?room=' + code : '/private');
@@ -506,13 +553,13 @@ for (const d of document.querySelectorAll('dialog')) d.addEventListener('click',
   const r = d.getBoundingClientRect();
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
 });
-$('#leaveBtn').onclick = () => { if (switchRoom('')) toast('You left the private room.'); };
+$('#leaveBtn').onclick = async () => { if (await switchRoom('')) toast('You left the private room.'); };
 $('#createRoom').onclick = async () => {
   const b = $('#createRoom'); b.disabled = true; joinError('');
   const [status, data] = await getJson('/api/rooms', { method: 'POST' });
   b.disabled = false;
   if (status !== 200) return joinError(data.error || 'Couldn\'t reach the server. Please try again.');
-  if (!switchRoom(data.code)) return;
+  if (!await switchRoom(data.code)) return;
   $('#bigCode').textContent = showCode(ROOM);
   dialog.showModal();
   $('#doneBtn').focus();
@@ -525,7 +572,7 @@ $('#joinForm').onsubmit = async e => {
   const [status, data] = await getJson('/api/state?room=' + code);
   b.disabled = false;
   if (status !== 200) return joinError(data.error || 'Couldn\'t reach the server. Please try again.');
-  if (switchRoom(code)) toast('Joined private room ' + showCode(code));
+  if (await switchRoom(code)) toast('Joined private room ' + showCode(code));
 };
 $('#copyLink').onclick = $('#copyLink2').onclick = () => copyText(roomLink(), 'Link copied');
 $('#copyCode').onclick = () => copyText(showCode(ROOM), 'Code copied');
@@ -545,7 +592,10 @@ async function saveText(text) {
   dirty = false; toast(text ? 'Text shared' : 'Text cleared');
 }
 $('#saveText').onclick = () => saveText(ta.value);
-$('#clearText').onclick = () => { if (!ta.value || confirm(`Clear the text for everyone ${here()}?`)) { ta.value = ''; saveText(''); } };
+$('#clearText').onclick = async () => {
+  if (ta.value && !await ask({ title: 'Clear the text?', text: `The shared text will be cleared for everyone ${here()}.`, yes: 'Clear text', danger: true, icon: 'trash' })) return;
+  ta.value = ''; saveText('');
+};
 $('#copyText').onclick = async () => {
   try { await navigator.clipboard.writeText(ta.value); }
   catch { ta.select(); document.execCommand('copy'); }
@@ -742,7 +792,17 @@ async function keepAwake() {
   } else if (!myFiles.size && wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
 }
 document.addEventListener('visibilitychange', keepAwake);
-addEventListener('beforeunload', e => { if (myFiles.size || receiving.size) { e.preventDefault(); e.returnValue = ''; } });
+// Going to another page of the site stops direct sharing, so ask in our own window first.
+// (Closing or reloading the tab can only use the browser's own warning: browsers don't allow anything else.)
+let leaving = false;
+document.addEventListener('click', async e => {
+  const a = e.target.closest('a[href^="/"]');
+  if (!a || a.hasAttribute('download') || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  if (!myFiles.size && !receiving.size) return;
+  e.preventDefault();
+  if (await ask({ title: 'Leave this page?', text: 'Files you\'re sending or receiving directly will stop.', yes: 'Leave page', danger: true })) { leaving = true; location.href = a.href; }
+});
+addEventListener('beforeunload', e => { if (!leaving && (myFiles.size || receiving.size)) { e.preventDefault(); e.returnValue = ''; } });
 
 // Connection messages between the two browsers
 function conn(cid) { if (!conns.has(cid)) conns.set(cid, { pending: [] }); return conns.get(cid); }
